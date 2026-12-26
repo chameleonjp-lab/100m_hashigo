@@ -8,6 +8,9 @@ const Home = (() => {
   const t = key => messages[locale][key];
 
   function initialLocale() {
+    const lang = new URLSearchParams(location.search).get('lang');
+    if (lang === 'pt-BR') return 'pt';
+    if (languages.includes(lang)) return lang;
     try {
       const saved = localStorage.getItem(storageKey);
       if (languages.includes(saved)) return saved;
@@ -23,6 +26,9 @@ const Home = (() => {
   function translate(code) {
     locale = select.value = document.documentElement.lang = code;
     document.title = t('title');
+    const lab = $('lab');
+    lab.textContent = code === 'ja' ? '実験場' : 'Lab';
+    lab.search = code === 'pl' ? '' : '?lang=' + (code === 'pt' ? 'pt-BR' : code);
     for (const el of document.querySelectorAll('[data-text]')) el.textContent = t(el.dataset.text);
     for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', t(el.dataset.label));
     $('phase').textContent = t(phase);

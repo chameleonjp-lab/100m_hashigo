@@ -2,6 +2,7 @@
 const ResultShare = (() => {
   const tr = Home.t;
   const $ = id => document.getElementById(id);
+  const hashtag = '#100mのはしご';
   const game = document.querySelector('link[rel=canonical]').href;
   const dialog = $('sharing'), share = $('share'), image = $('card');
   let current = null;
@@ -41,7 +42,7 @@ const ResultShare = (() => {
     label(height + 'm', 340, 170);
     label(time + tr('second'), 456, 94);
     label($('ob').textContent, 520, 32, '#e9cfc4');
-    label('#100mはしご', 590, 32, '#ffd98a');
+    label(hashtag, 590, 32, '#ffd98a');
     return canvas;
   }
 
@@ -52,7 +53,7 @@ const ResultShare = (() => {
     const score = Home.locale === 'ja'
       ? `「${document.title}」で ${height}m、${time}秒！`
       : `${document.title} · ${height} m · ${time} ${tr('second')}`;
-    const text = `${score}\n#100mはしご\n${game}`;
+    const text = `${score}\n${hashtag}\n${game}`;
     const result = current = { text };
     $('postText').value = text;
     // X内ブラウザでは別ウィンドウが開けないことがあるため通常のリンクで遷移する。

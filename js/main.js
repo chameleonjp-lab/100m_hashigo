@@ -255,6 +255,44 @@
   document.addEventListener('localechange', translateMenu);
   translateMenu();
 
+  // デモや再開は数えない。実験場の共通送信処理に渡るまで同じ開始IDを保つ。
+  const countPlay = (() => {
+    if (location.origin !== 'https://chameleonjp.com' ||
+        !['/100m_hashigo/', '/100m_hashigo/index.html'].includes(location.pathname)) return () => {};
+    const prefix = 'ladder50.play.';
+    const pending = new Map();
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(prefix)) pending.set(key.slice(prefix.length), Number(localStorage.getItem(key)));
+      }
+    } catch { /* 保存できない場合もメモリで開始を保持する */ }
+
+    let sender, loading;
+    async function flush() {
+      try {
+        if (!sender) {
+          loading ??= import('/chameleonjp_lab/play-start.js?v=513566cb6b75');
+          sender = (await loading).recordPlayStart;
+        }
+        for (const [id, startedAt] of pending) {
+          if (sender('100m_hashigo', { id, startedAt })) {
+            pending.delete(id);
+            try { localStorage.removeItem(prefix + id); } catch { /* 同じIDで再送可能 */ }
+          }
+        }
+      } catch { loading = null; } // 通信エラーでゲームは止めない
+    }
+    addEventListener('online', flush);
+    flush();
+    return () => {
+      if (!globalThis.crypto?.randomUUID) return;
+      const id = crypto.randomUUID(), startedAt = Date.now();
+      pending.set(id, startedAt);
+      try { localStorage.setItem(prefix + id, String(startedAt)); } catch { /* 任意 */ }
+      flush();
+    };
+  })();
+
   // ---- 進行 ----
   let ballAt = { x: 0, z: 0 }; // 画面に出す玉の位置(m)。物理の sim.ball をそのまま使う
   let sayT = 0, told = {}, runT = 0, blackT = 0, freeze = 0; const say = (m, s = 3) => { $('say').textContent = m; $('say').style.opacity = 1; sayT = s; };
@@ -264,6 +302,7 @@
     offStage(); mode = m; sound(); sim = new LadderSim(m === 'custom' ? 'std' : m, m === 'custom' ? over() : {}); state = 'play'; told = {}; blackT = 0; ballAt = sim.ball; dropAll(); if (view === 3) { view = -1; nextView(); }
     $('title').hidden = $('over').hidden = true; $('hud').hidden = false; $('set').hidden = true; $('black').style.opacity = 0; $('best').textContent = best[m] ? `${tr("best")} ${best[m].h.toFixed(1)}m` : ''; $('bpause').textContent = tr('pause'); document.activeElement?.blur();
     say(tr('balance'), 5);
+    countPlay();
   }
   function pause(on) {
     if (state !== 'play' && state !== 'pause') return;
@@ -287,8 +326,8 @@
     stage.draw(ren, 0, calm); $('black').style.transition = 'opacity 1.1s'; $('black').style.opacity = 0; $('again').focus({ preventScroll: true });
   }
   function offStage() { ResultShare.reset(); if (stage) stage.leave(); $('black').style.transition = ''; }
-  $('start').onclick = () => start('custom');
-  $('again').onclick = () => start(mode);
+  $('start').onclick = () => { if (state === 'title') start('custom'); };
+  $('again').onclick = () => { if (state === 'over') start(mode); };
   // 中断したプレイは finish を通さず、最高記録を変更しない。
   $('quit').onclick = $('back').onclick = () => {
     offStage();

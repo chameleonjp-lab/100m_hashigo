@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { chromium, webkit } = require('playwright');
-const game = 'https://chameleonjp-lab.github.io/100m_hashigo/';
+const game = 'https://chameleonjp.com/100m_hashigo/';
 const base = process.argv[2] || 'http://127.0.0.1:3100/';
 
 for (const engine of [chromium, webkit]) {
@@ -21,6 +21,12 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await meta('twitter:image'), await meta('og:image'));
     assert.equal(await meta('twitter:card'), 'summary_large_image');
     await page.evaluate(() => {
+      const drawText = CanvasRenderingContext2D.prototype.fillText;
+      window.labels = [];
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+        labels.push(text);
+        drawText.call(this, text, ...args);
+      };
       window.el = id => document.getElementById(id);
       el('title').hidden = true;
       el('over').hidden = false;
@@ -40,7 +46,8 @@ for (const engine of [chromium, webkit]) {
     });
     await page.click('#share');
     const text = await page.inputValue('#postText');
-    assert.ok(text.endsWith('123.4m、11.7秒！\n#100mはしご\n' + game));
+    assert.ok(await page.evaluate(() => labels.includes('#100mのはしご')));
+    assert.ok(text.endsWith('123.4m、11.7秒！\n#100mのはしご\n' + game));
     assert.equal(new URL(await page.getAttribute('#intent', 'href')).searchParams.get('text'), text);
     assert.deepEqual(await page.evaluate(() => [shared.text, shared.files[0].type, shared.files[0].size > 1000]),
       [text, 'image/png', true]);
