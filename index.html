@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<!-- 人のモデル: Microsoft Rocketbox, Copyright (c) 2020 Microsoft, MIT License (licenses/LICENSE-Rocketbox.txt) を加工 / 脚: MakeHuman (CC0) / 地面・草・石: Poly Haven (CC0) -->
+<head>
+<meta charset="utf-8">
+<title>100mのはしご</title>
+<meta name="description" content="高さ100mから伸び続けるはしごのてっぺんで左右の支柱をつかみ、体重を動かして倒れないように耐える、1人称の物理ゲーム。主人公はセーラー服を着た男性作業員。河川敷と街を見下ろす。風とはしごの曲がりを計算している。バランスゲーム、高所シミュレーター、3Dブラウザゲーム。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="高さ100mのはしごの上からの景色"></canvas>
+<div id="dark"></div>
+
+<div id="sticks"></div>
+<div id="hud" hidden>
+  <div id="time">100.0<small>m</small></div><div id="hgt"><b id="hg">0.0</b>秒<span id="best"></span></div>
+  <div id="wind"><svg width="30" height="30" viewBox="-15 -15 30 30" aria-hidden="true"><path id="arrow" d="M0-12 7 3 2 1V12H-2V1L-7 3Z" fill="#fff"/></svg><div><em id="ws" style="font-style:normal">0.0</em> <span>m/s の風</span></div></div>
+  <div id="menu"><button id="bview">視線: 前</button><button id="bsound">音: 入</button><button id="bpause">一時停止</button></div>
+  <div id="mini" hidden>自分の体</div>
+  <div id="lookhint"></div>
+  <div id="set" hidden><button id="bflip"></button><button id="bshake"></button><button id="bqual"></button><button id="bskin"></button></div>
+  <div id="fallbox"><div>地面まで<b><i id="fh">100</i>m</b></div><div>時速<b><i id="fv">0</i>km</b></div><b id="fn">落下中</b></div>
+  <div id="say" role="status"></div>
+  <div id="guide"></div>
+  <canvas id="disc" width="440" height="440" aria-label="玉と真ん中のずれ"></canvas>
+</div>
+<div id="black"></div>
+
+<main id="title">
+  <h1>100mのはしご</h1>
+  <p id="err" hidden></p>
+  <div class="row"><button class="go" id="start" disabled>準備しています</button></div>
+</main>
+
+<section id="over" hidden>
+  <h2 id="ot"></h2>
+  <div id="oh"><span class="vh">高さ </span><b></b><i>m</i></div>
+  <div id="os"><span class="vh">時間 </span><b></b><i>秒</i></div>
+  <p id="ob"></p>
+  <div class="row"><button class="go" id="again">もう一度</button><button class="sub" id="back">最初の画面へ</button></div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="js/core/physics.js"></script>
+<script src="js/lib/meshopt.js"></script>
+<script src="js/core/models.js"></script>
+<script src="js/scene/props.js"></script>
+<script src="js/scene/ground.js"></script>
+<script src="js/scene/react.js"></script>
+<script src="js/scene/air.js"></script>
+<script src="js/audio/breath.js"></script>
+<script src="js/audio/sound.js"></script>
+<script src="js/scene/water.js"></script>
+<script src="js/scene/world.js"></script>
+<script src="js/character/fingers.js"></script>
+<script src="js/character/cloth.js"></script>
+<script src="js/character/body.js"></script>
+<script src="js/character/bones.js"></script>
+<script src="js/scene/rig.js"></script>
+<script src="js/scene/stage.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
