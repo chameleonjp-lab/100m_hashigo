@@ -9,11 +9,11 @@ for (const engine of [chromium, webkit]) {
   test(engine.name() + ' 記録の共有と画面サイズ', async t => {
     const browser = await engine.launch({ executablePath: process.env[engine.name().toUpperCase() + '_EXECUTABLE_PATH'] });
     t.after(() => browser.close());
-    const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 650 } });
+    const page = await browser.newPage({ locale: 'ja-JP', hasTouch: true, isMobile: true, viewport: { width: 375, height: 650 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     // 3Dの描画とは独立に、実際のHTML/CSSと共有処理をテストする。
-    await page.route('**/*.js', r => r.request().url().endsWith('/js/share.js')
+    await page.route('**/*.js', r => ['home.js', 'messages.js', 'share.js'].some(name => r.request().url().endsWith('/js/' + name))
       ? r.continue() : r.fulfill({ contentType: 'text/javascript', body: '' }));
     await page.goto(base);
     const meta = key => page.locator(`meta[property="${key}"],meta[name="${key}"]`).getAttribute('content');

@@ -1,5 +1,6 @@
 // Web Share はクリック中に呼び出す必要があるため、舞台を描く時点で画像を用意する。
 const ResultShare = (() => {
+  const tr = Home.t;
   const $ = id => document.getElementById(id);
   const game = document.querySelector('link[rel=canonical]').href;
   const dialog = $('sharing'), share = $('share'), image = $('card');
@@ -38,7 +39,7 @@ const ResultShare = (() => {
     label(document.title, 85, 41);
     label($('ot').textContent, 183, 46, '#ffd98a');
     label(height + 'm', 340, 170);
-    label(time + '秒', 456, 94);
+    label(time + tr('second'), 456, 94);
     label($('ob').textContent, 520, 32, '#e9cfc4');
     label('#100mはしご', 590, 32, '#ffd98a');
     return canvas;
@@ -48,13 +49,16 @@ const ResultShare = (() => {
     reset();
     const height = $('oh').querySelector('b').textContent;
     const time = $('os').querySelector('b').textContent;
-    const text = `「100mのはしご」で ${height}m、${time}秒！\n#100mはしご\n${game}`;
+    const score = Home.locale === 'ja'
+      ? `「${document.title}」で ${height}m、${time}秒！`
+      : `${document.title} · ${height} m · ${time} ${tr('second')}`;
+    const text = `${score}\n#100mはしご\n${game}`;
     const result = current = { text };
     $('postText').value = text;
     // X内ブラウザでは別ウィンドウが開けないことがあるため通常のリンクで遷移する。
     $('intent').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text);
     $('intent').target = matchMedia('(pointer: fine)').matches ? '_blank' : '_self';
-    image.alt = `100mのはしごの記録　${height}m、${time}秒`;
+    image.alt = score;
     function ready(blob) {
       if (current !== result) return; // 画像化を待たずに再挑戦した場合
       share.disabled = $('options').disabled = false;
@@ -73,9 +77,7 @@ const ResultShare = (() => {
   }
 
   function options() {
-    $('how').textContent = current.blob
-      ? '画像を保存（または長押し）して、Xの投稿画面で添付してください。投稿文は自動で入ります。'
-      : '画像を作れませんでした。投稿文だけでシェアできます。';
+    $('how').textContent = tr(current.blob ? 'attach' : 'noImage');
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute('open', '');
     dialog.scrollTop = 0;
@@ -106,19 +108,19 @@ const ResultShare = (() => {
   $('copyImage').onclick = async () => {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': current.blob })]);
-      $('how').textContent = '画像をコピーしました。Xの投稿画面に貼り付けてください。';
+      $('how').textContent = tr('copiedImage');
     } catch {
-      $('how').textContent = '画像のコピーができません。画像を保存して添付してください。';
+      $('how').textContent = tr('failedImage');
     }
   };
   $('copyText').onclick = async () => {
     try {
       await navigator.clipboard.writeText(current.text);
-      $('how').textContent = '投稿文をコピーしました。';
+      $('how').textContent = tr('copiedText');
     } catch {
       $('postText').focus();
       $('postText').select();
-      $('how').textContent = '選択した投稿文をコピーしてください。';
+      $('how').textContent = tr('failedText');
     }
   };
   return { prepare, reset };

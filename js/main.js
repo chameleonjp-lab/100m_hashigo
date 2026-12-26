@@ -1,9 +1,10 @@
 // 画面、操作、音、進行。計算は physics.js、景色は world.js、手元は rig.js、人は bones.js。
 {
+  const tr = Home.t;
   const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem('ladder50.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ladder50.' + k, JSON.stringify(v)); } catch { /* 保存できない環境では記録を残さない */ } } };
   let calm = matchMedia('(prefers-reduced-motion: reduce)').matches; const touchy = matchMedia('(pointer: coarse)').matches;
-  let L = 100, skinOn = mem.get('skin', true), flip = mem.get('flip3', true), lastTouch = touchy, quality = mem.get('quality', 'auto');
+  let L = 100, flip = mem.get('flip3', true), lastTouch = touchy, quality = mem.get('quality', 'auto');
   const custom = { mass: 60, foot: 70, wind: 0.65, gust: 0.8, grow: 2 }; let best = mem.get('best12', {});
 
   const over = () => ({ name: '自分の条件', foot: [custom.foot / 200, custom.foot / 240], wind: custom.wind, gust: custom.gust, ramp: 40, soft: .93, fade: .15, tau: 90, sense: .75, assist: .70, swell: 40, p: { mass: custom.mass, grow: custom.grow, push: 1, thin: 1 } }); // 上限はない。突風が少しずつ強くなって、難しくなる
@@ -13,9 +14,12 @@
   // ---- 描画 ----
   let ren, world, rig, react, fail = '';
   try {
-    if (!self.THREE) throw new Error('3D表示の部品を読み込めませんでした。通信を確かめて、開き直してください。');
+    if (!self.THREE) throw new Error('three.js');
     ren = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-  } catch (e) { fail = self.THREE ? '3D表示（WebGL）が使えません。端末のブラウザ（Safari・Chromeなど）で開き直してください。' : e.message; $('start').textContent = '始められません'; $('err').hidden = false; $('err').textContent = fail; }
+  } catch {
+    fail = self.THREE ? 'webgl' : 'error';
+    Home.fail(fail);
+  }
   // 一部の WebView は浮動小数点の描画先を作れない。軽量表示と通常の色バッファを使う。
   const hdr = ren?.capabilities.isWebGL2 && (ren.extensions.has('EXT_color_buffer_float') || ren.extensions.has('EXT_color_buffer_half_float'));
   const bufferType = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
@@ -121,7 +125,7 @@
   }
 
   // ---- 操作 ----
-  const keys = new Set(), mouse = { x: 0, y: 0 }, touch = new Map(), VIEWS = [['前', -21], ['手元', -40], ['真下', -76], ['外から', 0]]; let view = 0;
+  const keys = new Set(), mouse = { x: 0, y: 0 }, touch = new Map(), VIEWS = [-21, -40, -76, 0]; let view = 0;
   const cv = $('view');
   // 端末やブラウザの機能(長押しメニュー、文字の選択、ダブルタップとピンチの拡大、引っぱって更新)を止める
   const stop = e => { if (e.cancelable && !$('sharing').contains(e.target)) e.preventDefault(); };
@@ -155,28 +159,27 @@
     I.x += (clamp(x, -2, 2) - I.x) * q; I.z += (clamp(z, -2, 2) - I.z) * q;
     if (touch.size || keyed) return; const soft = clamp((sim.t - .8) / 2.5, 0, 1); I.x *= Math.max(soft, .001) ** .3; I.z *= Math.max(soft, .001) ** .3; // マウスだけ、始まってすぐは、カーソルの位置で急に傾かないようにする
   }
-  const ARW = { u: 0, r: 90, d: 180, l: 270 }, WORD = { u: '上', d: '下', l: '左', r: '右' }, OPP = { u: 'd', d: 'u', l: 'r', r: 'l' };
+  const ARW = { u: 0, r: 90, d: 180, l: 270 }, WORD = { u: 'up', d: 'down', l: 'left', r: 'right' }, OPP = { u: 'd', d: 'u', l: 'r', r: 'l' };
   const arw = k => `<svg width="26" height="26" viewBox="-13 -13 26 26" aria-hidden="true"><path transform="rotate(${ARW[k]})" d="M0-11 9 1H4V11H-4V1H-9Z" fill="currentColor"/></svg>`;
   // 今どちらへ動かせば玉が真ん中へ戻るか。指を動かす向きで返す
   const near = (x, y, m) => Math.hypot(x, y) < m ? '' : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'r' : 'l') : (y > 0 ? 'd' : 'u');
   const need = m => { const k = near(-ballAt.x / sim.safeX, -ballAt.z / sim.safeZ, m); return k && lastTouch && flip ? OPP[k] : k; };
   function guide() { // 始めの30秒は、ずれが大きいときは動かす向きを出す
-    const k = state === 'play' && sim.phase === 'hold' && sim.t < 30 ? need(guide.k ? .2 : .32) : ''; if (k === guide.k) return; guide.k = k; $('guide').innerHTML = k ? `${arw(k)}<b>${WORD[k]}へ${lastTouch ? 'スワイプ' : ''}</b>` : '';
+    const k = state === 'play' && sim.phase === 'hold' && sim.t < 30 ? need(guide.k ? .2 : .32) : ''; if (k === guide.k) return; guide.k = k; $('guide').innerHTML = k ? `${arw(k)}<b>${tr(WORD[k])}</b>` : '';
   }
   function sticks() { // 触った所に、動かせる範囲の輪を出す
     const B = $('sticks'); while (B.children.length < touch.size) { const d = document.createElement('div'); d.className = 'stick'; d.append(document.createElement('i')); B.append(d); } while (B.children.length > touch.size) B.lastChild.remove();
     let i = 0; for (const t of touch.values()) { const d = B.children[i++], m = Math.max(1, Math.hypot(t.x, t.y) / 2); d.style.left = t.x0 + 'px'; d.style.top = t.y0 + 'px'; d.firstChild.style.transform = `translate(${t.x / m * REACH}px,${t.y / m * REACH}px)`; }
   }
-  const showFlip = () => { $('bflip').textContent = 'スワイプの向き: ' + (flip ? '指と逆' : '指と同じ'); }; showFlip(); $('bflip').hidden = !touchy && !navigator.maxTouchPoints;
+  const showFlip = () => { $('bflip').textContent = tr(flip ? 'reverse' : 'direct'); }; $('bflip').hidden = !touchy && !navigator.maxTouchPoints;
   $('bflip').onclick = () => { flip = !flip; mem.set('flip3', flip); showFlip(); };
-  calm = mem.get('shake', calm ? 'low' : 'std') === 'low'; const showShake = () => { $('bshake').textContent = '画面の揺れ: ' + (calm ? '弱い' : '標準'); }; showShake(); $('bshake').onclick = () => { calm = !calm; mem.set('shake', calm ? 'low' : 'std'); showShake(); };
-  const showSkin = () => { $('bskin').textContent = '体の見た目: ' + (skinOn ? '人' : 'ボーン'); if (rig) rig.man.skin(skinOn); }; showSkin(); $('bskin').onclick = () => { skinOn = !skinOn; mem.set('skin', skinOn); showSkin(); };
+  calm = mem.get('shake', calm ? 'low' : 'std') === 'low'; const showShake = () => { $('bshake').textContent = tr(calm ? 'reduced' : 'standard'); }; $('bshake').onclick = () => { calm = !calm; mem.set('shake', calm ? 'low' : 'std'); showShake(); };
   // 画質。景色を作り直す必要があるので、変えたら開き直す
-  const QN = { auto: '自動', high: '高い', low: '軽い' }; $('bqual').textContent = '画質: ' + QN[quality];
+  const showQuality = () => { $('bqual').textContent = tr(quality); };
   $('bqual').onclick = () => { mem.set('quality', { auto: 'high', high: 'low', low: 'auto' }[quality]); location.reload(); };
   // 落ちる間の視線は、別に選ぶ。0=自分の目
-  const FV = ['自分の目', '後ろから', '横から', '地面から']; let fv = 0; const seat = new THREE.Vector3(), seatAt = { on: false };
-  const viewName = () => { $('bview').textContent = '視線: ' + (falls() ? FV[fv] : VIEWS[view][0]); };
+  let fv = 0; const seat = new THREE.Vector3(), seatAt = { on: false };
+  const viewName = () => { $('bview').textContent = tr(falls() ? 'fall' + fv : 'view' + view); };
   function nextView() { if (falls()) { fv = (fv + 1) % 4; lk.yaw = lk.pitch = lk.sy = lk.sp = 0; } else view = (view + 1) % 4; viewName(); }
   $('bview').onclick = nextView;
 
@@ -206,24 +209,48 @@
     if (danger > .45 && t > nextBeat) { nextBeat = t + clamp(1.0 - danger * .4, .42, 1); blip(62, 40, .16, .5); setTimeout(() => blip(52, 36, .16, .32), 150); }
     const s = sim.u[0][1] + sim.u[1][1] * .7; if (Math.abs(s - lastBend) > .010 && t > creakAt) { lastBend = s; creakAt = t + .5 + Math.random(); const q = 300 + Math.random() * 500; blip(70 + Math.random() * 50, 50 + Math.random() * 60, .3, .22, 'sawtooth', q); }
   }
-  $('bsound').onclick = () => { soundOn = !soundOn; mem.set('sound', soundOn); sound(); $('bsound').textContent = '音: ' + (soundOn ? '入' : '切'); }; $('bsound').textContent = '音: ' + (soundOn ? '入' : '切');
+  const showSound = () => { $('homeSound').textContent = $('bsound').textContent = tr(soundOn ? 'soundOn' : 'soundOff'); };
+  $('homeSound').onclick = $('bsound').onclick = () => {
+    soundOn = !soundOn;
+    mem.set('sound', soundOn);
+    if (state !== 'title') sound();
+    showSound();
+  };
+
+  // ホームと一時停止で同じ設定ボタンを使う。
+  const settings = $('settings');
+  $('settingsButton').onclick = () => {
+    settings.append($('prefs'));
+    if (settings.showModal) settings.showModal();
+    else settings.setAttribute('open', '');
+  };
+  $('closeSettings').onclick = () => {
+    if (settings.close) settings.close();
+    else settings.removeAttribute('open');
+    $('settingsButton').focus();
+  };
+  function translateMenu() { showFlip(); showShake(); showQuality(); showSound(); viewName(); }
+  document.addEventListener('localechange', translateMenu);
+  translateMenu();
 
   // ---- 進行 ----
   let ballAt = { x: 0, z: 0 }; // 画面に出す玉の位置(m)。物理の sim.ball をそのまま使う
   let sayT = 0, told = {}, runT = 0, blackT = 0, freeze = 0; const say = (m, s = 3) => { $('say').textContent = m; $('say').style.opacity = 1; sayT = s; };
   function start(m) {
+    $('set').prepend($('prefs'));
+    $('hud').classList.remove('bare', 'fall', 'landed');
     offStage(); mode = m; sound(); sim = new LadderSim(m === 'custom' ? 'std' : m, m === 'custom' ? over() : {}); state = 'play'; told = {}; blackT = 0; ballAt = sim.ball; dropAll(); if (view === 3) { view = -1; nextView(); }
-    $('title').hidden = $('over').hidden = true; $('hud').hidden = false; $('set').hidden = true; $('black').style.opacity = 0; $('best').textContent = best[m] ? `最高 ${best[m].h.toFixed(1)}m` : ''; $('bpause').textContent = '一時停止'; document.activeElement?.blur();
-    say('金色の玉を、真ん中に保つ', 5);
+    $('title').hidden = $('over').hidden = true; $('hud').hidden = false; $('set').hidden = true; $('black').style.opacity = 0; $('best').textContent = best[m] ? `${tr("best")} ${best[m].h.toFixed(1)}m` : ''; $('bpause').textContent = tr('pause'); document.activeElement?.blur();
+    say(tr('balance'), 5);
   }
-  function pause(on) { if (state !== 'play' && state !== 'pause') return; state = on ? 'pause' : 'play'; $('set').hidden = !on; $('bpause').textContent = on ? '再開する' : '一時停止'; dropAll(); sticks(); if (on) say('止めています', 1e9); else { sayT = 0; $('say').style.opacity = 0; } }
+  function pause(on) { if (state !== 'play' && state !== 'pause') return; state = on ? 'pause' : 'play'; $('set').hidden = !on; $('bpause').textContent = on ? tr('resume') : tr('pause'); dropAll(); sticks(); if (on) say(tr('paused'), 1e9); else { sayT = 0; $('say').style.opacity = 0; } }
   $('bpause').onclick = () => pause(state === 'play');
   let stage = null; const miniAt = { k: '', t: 0 };
   function finish() {
     if (state === 'over') return; state = 'over'; const now = { h: sim.p.L, t: sim.t }, old = best[mode], rec = !old || now.h > old.h; if (rec) { best[mode] = now; mem.set('best12', best); }
-    $('hud').hidden = true; dropAll(); sticks(); $('over').hidden = false; $('over').scrollTop = 0; $('ot').textContent = rec ? (old ? '自己最高を更新' : '最初の記録') : '記録';
+    $('hud').hidden = true; dropAll(); sticks(); $('over').hidden = false; $('over').scrollTop = 0; $('ot').textContent = tr(rec ? (old ? 'newRecord' : 'first') : 'result');
     $('oh').children[1].textContent = now.h.toFixed(1); $('os').children[1].textContent = now.t.toFixed(1); $('oh').classList.toggle('long', now.h >= 1000);
-    $('ob').textContent = old ? `${rec ? '前の最高' : '最高'} ${old.h.toFixed(1)}m　${old.t.toFixed(1)}秒` : '';
+    $('ob').textContent = old ? `${tr(rec ? 'previous' : 'best')} ${old.h.toFixed(1)}m　${old.t.toFixed(1)}${tr('second')}` : '';
     stage ||= Stage.build(world.env, rig.man, lite); rig.man.body3 && rig.man.body3.bald(false); stage.enter();
     ResultShare.prepare((w, h) => stage.draw(ren, 0, calm, w, h));
     stage.draw(ren, 0, calm); $('black').style.transition = 'opacity 1.1s'; $('black').style.opacity = 0; $('again').focus({ preventScroll: true });
@@ -231,7 +258,20 @@
   function offStage() { ResultShare.reset(); if (stage) stage.leave(); $('black').style.transition = ''; }
   $('start').onclick = () => start('custom');
   $('again').onclick = () => start(mode);
-  $('back').onclick = () => { offStage(); state = 'title'; $('over').hidden = true; $('title').hidden = false; $('black').style.opacity = 0; blackT = 0; sim = demo(); };
+  // 中断したプレイは finish を通さず、最高記録を変更しない。
+  $('quit').onclick = $('back').onclick = () => {
+    offStage();
+    dropAll();
+    sticks();
+    state = 'title';
+    sim = demo();
+    blackT = sayT = 0;
+    $('hud').hidden = $('set').hidden = $('over').hidden = true;
+    $('hud').classList.remove('bare', 'fall', 'landed');
+    $('black').style.opacity = $('dark').style.opacity = $('say').style.opacity = 0;
+    $('title').hidden = false;
+    $('start').focus({ preventScroll: true });
+  };
 
   // ---- 重心の円盤 ----
   const g = $('disc').getContext('2d');
@@ -312,8 +352,11 @@
     (H[kd] || H.turf)(); if (kd !== 'water' && snd && soundOn) snd.grunt();
   }
   const pxu = () => innerHeight * ratio / 2 / Math.tan(camF.fov / 114.6); // 1m先の1mが、画面で何画素になるか
+  let firstHome = true;
   function frame(now) {
-    requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000 || 0); last = now;
+    if (Home.failed) return;
+    requestAnimationFrame(frame);
+    const real = Math.min(.1, (now - last) / 1000 || 0); last = now;
     if (newScale) { scale = newScale; newScale = 0; size(); } // 描いた後に大きさを変えると、1コマだけ画面が消えるため、描く前に変える
     const dt = state === 'pause' ? 0 : real; clock += dt; step = dt;
     if (dt && state !== 'over') { if (state === 'play') readInput(); else { const c = sim.com(), l = .3; sim.input.x = clamp(-(1.8 * c.x + 1.8 * c.vx / l) / sim.safeX, -1, 1); sim.input.z = clamp(-(1.8 * c.z + 1.8 * c.vz / l) / sim.safeZ, -1, 1); } sim.advance(dt); }
@@ -321,8 +364,8 @@
     if (state === 'play' && sim.phase !== 'hold') { if (!lk.since) { lk.since = performance.now(); touch.clear(); } const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; lookBy((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 2.2 * dt, (k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp')) * 1.8 * dt); lk.sy += (lk.yaw - lk.sy) * Math.min(1, dt * 16); lk.sp += (lk.pitch - lk.sp) * Math.min(1, dt * 16); } else if (lk.since) Object.assign(lk, { id: null, yaw: 0, pitch: 0, sy: 0, sp: 0, since: 0 });
     const T = clock, q = sim.top(), b = sim.b, ph = sim.phase, danger = sim.danger(), falling = ph !== 'hold', wind = sim.windNow;
     if (state === 'title' && falling) sim = demo();
-    if (falling && wasPhase === 'hold') $('lookhint').textContent = lastTouch ? 'スワイプで見回す　タップでとばす' : 'ドラッグで見回す　Vで視線を変える　クリックでとばす';
-    if (falling !== (wasPhase !== 'hold')) viewName(); if (ph === 'topple' && wasPhase !== 'topple') { blip(160, 40, .5, .6, 'sawtooth', 300); say('倒れる', 1.5); } if (ph === 'drop' && wasPhase !== 'drop') { if (lite) say('手が離れた', 1.5); } wasPhase = ph;
+    if (falling && wasPhase === 'hold') $('lookhint').textContent = tr(lastTouch ? 'lookTouch' : 'lookPC');
+    if (falling !== (wasPhase !== 'hold')) viewName(); if (ph === 'topple' && wasPhase !== 'topple') { blip(160, 40, .5, .6, 'sawtooth', 300); say(tr('tipping'), 1.5); } if (ph === 'drop' && wasPhase !== 'drop') { if (lite) say(tr('slipped'), 1.5); } wasPhase = ph;
     L = sim.p.L; if (state === 'play' && !falling && Math.floor(L) > metre) { blip(190, 120, .07, .25, 'square', 700); blip(75, 60, .14, .3); } metre = Math.floor(L);
     // 目の位置: 体の重心の半分ほど頭も動く。呼吸でわずかに上下する
     const br = calm ? 0 : Math.sin(T * 1.7) * .004;
@@ -330,16 +373,22 @@
     const drop = !!sim.body, B = sim.body; if (drop) eye.set(B.x, B.y + .80, B.z - .06); if (!falling) { gaze = 0; landT = 0; rodHit = false; crash.on = crash.aim = false; spin.on = join.on = false; treeWas = 0; placed.on = false; hf.set(0, 0, -1); }
     out += ((view === 3 && !falling || (state === 'title') ? 1 : 0) - out) * 1; const ext = out > .5;
     rig.all.quaternion.identity(); rig.all.position.set(0, 0, 0); bo.set(0, 0, 0); rot.identity();
-    if (state === 'play' && ph === 'hold') { if (sim.lift >= 1 && T > liftT) { say('はしごの足が浮いた', 1.2); blip(95, 60, .16, .35, 'square', 420); liftT = T + 4; } else if (sim.lift >= 1) liftT = Math.max(liftT, T + 1.5); }
+    if (state === 'play' && ph === 'hold') { if (sim.lift >= 1 && T > liftT) { say(tr('lift'), 1.2); blip(95, 60, .16, .35, 'square', 420); liftT = T + 4; } else if (sim.lift >= 1) liftT = Math.max(liftT, T + 1.5); }
     const far = falling && !ext && fv > 0; rig.afloat = crash.on && crash.kind === 'water' ? crash.t : -1; rig.update(sim, eye, T, dt, ext || far, drop);
     if (sim.rod) { const f = sim.rod; ax.set(f.dz, 0, -f.dx); rot.setFromAxisAngle(ax, f.th - f.th0 + (ph === 'down' ? 0 : f.w * sim.acc)); bo.set(f.dx * f.s, f.y, f.dz * f.s); rig.all.quaternion.copy(rot); rig.all.position.copy(bo); if (!drop) rig.shift(rot, bo); if (f.down && !rodHit) { rodHit = true; blip(120, 45, .5, .8, 'sawtooth', 220); blip(60, 30, .4, .8); thud(900, .7, 1.1); if (ph === 'down' && crash.on) { crash.jolt = crash.kind === 'water' ? .3 : 1; const c = crash.x * f.dx + crash.z * f.dz, x = f.dx * c, z = f.dz * c; if (Math.hypot(x - crash.x, z - crash.z) < 14) react.spray(x, z, .55, .35, world.surf(x, z).k); } } }
     if (falling && ph !== 'down' && T > landT) { landT = T + .12; land = sim.landing(); world.treesNear(land[0], land[1]); if (bodyY < (drop ? 80 : 45)) { const m = Math.hypot(land[0] - placed.x, land[1] - placed.z); if (bodyY > 28 || m > 5 || !placed.on) { world.place(land[0], land[1], bodyY); if (m > 1.2 || !placed.on) Object.assign(placed, { x: land[0], z: land[1], on: true }); } } }
-    if (cold && ph !== 'drop' && ph !== 'down') warmAll();
-    if (world.hi && !falling && !warmed) { warmed = true; world.hi.warm(rig.all); cold = true; } if (ph === 'topple' && wasFast !== (slow > .021)) { wasFast = slow > .021; if (wasFast) world.hi && world.hi.slim(); } // 重いパソコンでは、草の数を減らしておく
+    // 地面の準備を先に済ませ、同じ素材での二重の事前描画を避ける。
+    if (!firstHome && world.hi && !falling && !warmed) {
+      warmed = true;
+      world.hi.warm(rig.all);
+      cold = true;
+      Home.progress('warm', 97);
+    } else if (!firstHome && cold && ph !== 'drop' && ph !== 'down') warmAll();
+    if (ph === 'topple' && wasFast !== (slow > .021)) { wasFast = slow > .021; if (wasFast) world.hi && world.hi.slim(); } // 重いパソコンでは、草の数を減らしておく
     if (drop && ph === 'drop' && B.tree > treeWas + .035) { treeWas = B.tree; world.hi !== undefined && react.leaves(B.x, B.y, B.z, B.vy); thud(3800, .09, 1.0, 1.5); blip(310, 140, .05, .4, 'square', 800); crash.branch = .5; spin.vz += (Math.random() - .5) * 5; spin.vx += (Math.random() - .5) * 3; } // 枝を折りながら落ちる
     if (falling) world.work(ph === 'down' ? 0 : 5);
     // 視線
-    const portrait = innerWidth < innerHeight; const tp = (falling ? -18 : VIEWS[view % 3][1]) / 57.3, sway = calm ? 0 : 1; look.p += (tp - look.p) * Math.min(1, dt * 5); look.y += ((touch.size ? 0 : mouse.x * -.10) - look.y) * Math.min(1, dt * 4);
+    const portrait = innerWidth < innerHeight; const tp = (falling ? -18 : VIEWS[view % 3]) / 57.3, sway = calm ? 0 : 1; look.p += (tp - look.p) * Math.min(1, dt * 5); look.y += ((touch.size ? 0 : mouse.x * -.10) - look.y) * Math.min(1, dt * 4);
     hx += (b[0] - hx) * Math.min(1, dt * 6); const tre = sway * clamp(danger - .5, 0, 1) * .0016;
     if (ext) {
       const side = state === 'title', a = side ? (portrait ? .42 : .62) + (1 - Math.cos(T * .22)) * .95 : .85, r = side ? (portrait ? 3.1 : 2.8) : 3.3; tmp.set(eye.x * .5 + Math.sin(a) * r, L + (side ? 1.0 : .7), eye.z * .5 + Math.cos(a) * r); camN.position.copy(tmp); camN.up.set(0, 1, 0); { const w = side && !portrait ? -.78 : 0; camN.lookAt(q.x * .5 + Math.cos(a) * w, L - (side ? (portrait ? 1.12 : .92) : .55), .2 - Math.sin(a) * w); }
@@ -416,7 +465,7 @@
     { const to = lite && !crash.on ? null : target(), // スマートフォンでは、着地した後だけ仕上げの描画を使う
        v = falling && ph !== 'down' ? clamp(sim.speed() / 36, 0, 1.2) : 0; if (far) { eyeS.to = eyeS.lid = eyeS.soft = eyeS.wet = 0; } eyeS.sp += (v * (far ? .25 : 1) - eyeS.sp) * Math.min(1, dt * 6); eyeS.wet += (clamp((v - .45) * 1.6, 0, 1) - eyeS.wet) * Math.min(1, dt * (ph === 'down' ? .8 : 2)); if (!falling) { eyeS.to = eyeS.lid = eyeS.soft = eyeS.wet = eyeS.under = eyeS.veil = 0; }
       ren.autoClear = false; if (world.gfx) { world.treesEye(camF.position); drawPC(real, dt, falling); } else { ren.setRenderTarget(to); if (falling) renderFall(real, sim.speed(), to); else { if (blur) blur.has = false; ren.clear(); ren.render(world.scene, camF); } ren.clearDepth(); ren.render(rig.scene, camN); if (to) showPost(dt); } }
-    const mini = $('mini'); mini.hidden = innerHeight <= 560 || state === 'title' || state === 'over' || falling || ext;
+    const mini = $('mini'); mini.hidden = innerHeight <= 560 || state !== 'play' || falling || ext;
     if (!mini.hidden) { // 斜め後ろから見た自分の体。はしごの先端を画面の中に止めて、体の動きだけを見せる
       const k = innerWidth + 'x' + innerHeight + (state === 'play'); if (miniAt.k !== k || T > miniAt.t) { const r = mini.getBoundingClientRect(); Object.assign(miniAt, { k, t: T + 1, left: r.left, bottom: r.bottom, width: r.width, height: r.height }); } const c = miniAt, y = innerHeight - c.bottom; camI.aspect = c.width / c.height; camI.updateProjectionMatrix(); camI.position.set(q.x + 1.25, L + .35, q.z + 4.1); camI.lookAt(q.x, L - .50, q.z + .25);
       rig.man.draw(true, eye); ren.setScissorTest(true); ren.setScissor(c.left, y, c.width, c.height); ren.setViewport(c.left, y, c.width, c.height); ren.getClearColor(clr); ren.setClearColor(0x24384a, 1); ren.clear(); ren.shadowMap.autoUpdate = false; ren.render(rig.scene, camI); ren.shadowMap.autoUpdate = true; ren.setClearColor(clr); ren.setScissorTest(false); ren.setViewport(0, 0, innerWidth, innerHeight); rig.man.draw(false, eye);
@@ -428,21 +477,58 @@
       $('time').firstChild.data = L.toFixed(1); $('hg').textContent = sim.t.toFixed(1); $('ws').textContent = wind.toFixed(1); $('arrow').setAttribute('transform', `rotate(${(sim.dir * 57.2958 + 90).toFixed(0)}) scale(${clamp(.6 + wind * .35, .6, 1.2).toFixed(2)})`); disc(danger); $('hud').classList.toggle('fall', falling); $('hud').classList.toggle('landed', ph === 'down' && blackT > .5); $('hud').classList.toggle('bare', state === 'play' && falling && !lite && sim.fallT > 3); if (falling) { const d = Math.max(0, ph === 'down' ? 0 : bodyY - LadderSim.ground(land[0], land[1])); $('fh').textContent = d.toFixed(d < 10 ? 1 : 0); $('fn').hidden = ph === 'down'; $('fallbox').classList.toggle('red', ph !== 'down' && (calm || T % .5 < .25)); $('fv').textContent = Math.round(sim.speed() * 3.6); } guide(); sticks();
       $('dark').style.opacity = falling ? .25 : clamp((danger - .55) * .7, 0, .6);
       if (sayT > 0 && dt) { sayT -= dt; if (sayT <= 0) $('say').style.opacity = 0; }
-      if (state === 'play' && !falling) { const one = (k, c, m) => { if (c && !told[k]) { told[k] = 1; say(m); } }; if (sim.t >= 30 && !told.g) { told.g = 1; say('ここからは、向きの指示なし'); } const hm = Math.floor(L / 50) * 50; if (hm >= 150) one('h' + hm, true, hm + 'm'); if (best[mode]) one('rec', L > best[mode].h, '自己最高を超えた'); }
+      if (state === 'play' && !falling) { const one = (k, c, m) => { if (c && !told[k]) { told[k] = 1; say(m); } }; if (sim.t >= 30 && !told.g) { told.g = 1; say(tr('solo')); } const hm = Math.floor(L / 50) * 50; if (hm >= 150) one('h' + hm, true, hm + 'm'); if (best[mode]) one('rec', L > best[mode].h, tr('newRecord')); }
       if (ph === 'down') { if (!blackT) { blip(70, 24, .5, .95); blip(140, 40, .12, .7, 'square'); blip(3300, 3100, 1.6, .10); } blackT += dt; const E = crash.kind === 'water' ? (lite ? 4.0 : 6.0) : lite ? 2.6 : 3.8; $('black').style.opacity = clamp((blackT - E) / .7, 0, 1); if (blackT > E + 1.0) finish(); }
     } else $('dark').style.opacity = 0;
+    // 最初の景色を画面に出した後のフレームで、落下時の描画を準備する。
+    if (firstHome) {
+      firstHome = false;
+      $('poster').remove();
+      Home.progress('warm', 95);
+    } else if ($('start').disabled && !cold) Home.ready();
     // 重いときは解像度を下げる
     if (state === 'play' && real > 0) { slow = slow * .97 + real * .03; seen2 += real; // 電池を節約する設定では1秒30コマに抑えられる。それは重いのではないので、下げない。下げても速くならなければ、そこでやめる
       if (slow > .039 && ratio > .75 && cuts < 3 && seen2 > 2.5 && sim.t > 2 && (sim.phase === 'hold' || sim.phase === 'topple' && sim.fallT < 9)) { if (gp && !gp.light) { gp.cut(); slow = .03; seen2 = 0; } /* パソコンは、まず重なりのかげの計算をやめる */ else if (cuts && slow > before * .92) cuts = 9; else { if (world.hi && falling) world.hi.slim(); before = slow; newScale = scale * .82; cuts++; seen2 = 0; } } }
   }
   // パソコンだけの描画と、写真の空を読み込む。読み込めなければ、これまでの描き方で始める
   const extra = lite || fail ? null : new Promise(ok => { const s = document.createElement('script'); s.src = 'js/scene/gfx.js'; s.onload = () => Gfx.load().then(ok, ok); s.onerror = ok; document.head.append(s); setTimeout(ok, 20000); });
-  if (!fail) Promise.allSettled([Models.ready, extra]).finally(() => setTimeout(() => {
+  // 重い同期処理の前に、進捗とホームの背景をブラウザに描画させる。
+  const paint = () => new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));
+  async function init() {
+    Home.progress('models', 30);
+    let completed = 0;
+    await Promise.all([Models.ready, extra].map(async part => {
+      await part;
+      Home.progress('models', 30 + ++completed * 10);
+    }));
+    if (Home.failed || !self.BODYDATA) return Home.fail();
+    Home.progress('scene', 52);
+    await paint();
     ren.outputColorSpace = THREE.SRGBColorSpace; ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = .82; ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap;
-    world = World.build(ren, lite); rig = Rig.build(world.env, World.SUN, World.grain, lite); air = Air.build(rig.scene, lite ? 160 : 520); LadderSim.terrain = (x, z) => world.surf(x, z).y; LadderSim.canopy = world.canopy; LadderSim.water = (x, z) => world.surf(x, z).k === 'water'; react = Crash.build(world.scene, lite, rig.man.body3 && rig.man.body3.wig(), knock, v => rig.man.body3 && rig.man.body3.bald(v)); world.sun.shadow.autoUpdate = false; world.sun.shadow.needsUpdate = true;
+    world = World.build(ren, lite);
+    Home.progress('scene', 62);
+    await paint();
+    rig = Rig.build(world.env, World.SUN, World.grain, lite); air = Air.build(rig.scene, lite ? 160 : 520); LadderSim.terrain = (x, z) => world.surf(x, z).y; LadderSim.canopy = world.canopy; LadderSim.water = (x, z) => world.surf(x, z).k === 'water'; react = Crash.build(world.scene, lite, rig.man.body3 && rig.man.body3.wig(), knock, v => rig.man.body3 && rig.man.body3.bald(v)); world.sun.shadow.autoUpdate = false; world.sun.shadow.needsUpdate = true;
     size(); addEventListener('resize', () => { dropAll(); size(); }); last = performance.now();
-    // 落下の途中で止まらないよう、着地点の部品と影の計算を先に用意しておく
-    { let open = false; const go = () => { cold = true; if (open) return; open = true; $('start').disabled = false; $('start').textContent = 'はじめる'; }, LM = THREE.DefaultLoadingManager; LM.onLoad = go; LM.onProgress = (u, a, b) => { if (!open) $('start').textContent = `準備しています ${Math.floor(a / b * 100)}%`; }; setTimeout(go, 15000); world.photos().then?.(() => { cold = true; }); } world.patch(0, 3); rig.man.skin(skinOn); { const a = new THREE.Vector3(0, 1, 3); world.bodyShadow(ren, rig.man.body3, rig.man.group, a); } ren.compile(world.scene, camF); requestAnimationFrame(frame);
+    // 画像は未取得でも単色で描ける。遅い回線でもプレイを妨げない。
+    const manager = THREE.DefaultLoadingManager;
+    Home.progress('scene', 70);
+    await new Promise(done => {
+      const timer = setTimeout(done, 15000);
+      manager.onProgress = (_, loaded, total) => Home.progress('scene', 70 + 18 * loaded / total);
+      manager.onLoad = () => { clearTimeout(timer); cold = true; done(); };
+      world.photos().then(() => { cold = true; });
+    });
+    manager.onProgress = undefined;
+    Home.progress('scene', 90);
+    await paint();
+    world.patch(0, 3);
+    last = performance.now();
+    requestAnimationFrame(frame);
     self.__game = { world, ren, react, crash, cam: camN, eyeS, get snd() { return snd; }, get sim() { return sim; }, get state() { return state; }, get stage() { return stage; }, finish, rig, view: i => { view = i - 1; nextView(); } }; // 動作確認用
-  }, 30));
+  }
+  if (!fail && !Home.failed) init().catch(error => {
+    console.error(error);
+    Home.fail();
+  });
 }

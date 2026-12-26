@@ -22,81 +22,133 @@
 <meta name="twitter:image" content="https://chameleonjp-lab.github.io/100m_hashigo/assets/home.jpg">
 <meta name="twitter:image:alt" content="街と川を見下ろすはしごの先端に立つ作業員と、100mのはしごのタイトル">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preload" as="image" href="assets/home-tall.webp" media="(orientation: portrait)" fetchpriority="high">
+<link rel="preload" as="image" href="assets/home-wide.webp" media="(orientation: landscape)" fetchpriority="high">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<canvas id="view" aria-label="高さ100mのはしごの上からの景色"></canvas>
+<canvas id="view" data-label="title" aria-label="高さ100mのはしごの上からの景色"></canvas>
+<picture id="poster">
+  <source media="(orientation: portrait)" srcset="assets/home-tall.webp">
+  <img src="assets/home-wide.webp" fetchpriority="high" alt="">
+</picture>
 <div id="dark"></div>
 
 <div id="sticks"></div>
 <div id="hud" hidden>
-  <div id="time">100.0<small>m</small></div><div id="hgt"><b id="hg">0.0</b>秒<span id="best"></span></div>
-  <div id="wind"><svg width="30" height="30" viewBox="-15 -15 30 30" aria-hidden="true"><path id="arrow" d="M0-12 7 3 2 1V12H-2V1L-7 3Z" fill="#fff"/></svg><div><em id="ws" style="font-style:normal">0.0</em> <span>m/s の風</span></div></div>
-  <div id="menu"><button id="bview">視線: 前</button><button id="bsound">音: 入</button><button id="bpause">一時停止</button></div>
-  <div id="mini" hidden>自分の体</div>
+  <div id="time">100.0<small>m</small></div><div id="hgt"><b id="hg">0.0</b><span data-text="second">秒</span><span id="best"></span></div>
+  <div id="wind"><svg width="30" height="30" viewBox="-15 -15 30 30" aria-hidden="true"><path id="arrow" d="M0-12 7 3 2 1V12H-2V1L-7 3Z" fill="#fff"/></svg><div><em id="ws" style="font-style:normal">0.0</em> <span>m/s <span data-text="wind">風</span></span></div></div>
+  <div id="menu"><button id="bview">視線: 前</button><button id="bsound">音: 入</button><button id="bpause" data-text="pause">一時停止</button></div>
+  <div id="mini" data-text="mini" hidden>自分の体</div>
   <div id="lookhint"></div>
-  <div id="set" hidden><button id="bflip"></button><button id="bshake"></button><button id="bqual"></button><button id="bskin"></button></div>
-  <div id="fallbox"><div>地面まで<b><i id="fh">100</i>m</b></div><div>時速<b><i id="fv">0</i>km</b></div><b id="fn">落下中</b></div>
+  <div id="set" hidden>
+    <div id="prefs">
+      <button id="bflip"></button>
+      <button id="bshake"></button>
+      <button id="bqual"></button>
+    </div>
+    <button id="quit" data-text="back">ホームに戻る</button>
+  </div>
+  <div id="fallbox"><div><span data-text="ground">地面まで</span><b><i id="fh">100</i>m</b></div><div><span data-text="speed">速度</span><b><i id="fv">0</i>km/h</b></div><b id="fn" data-text="falling">落下中</b></div>
   <div id="say" role="status"></div>
   <div id="guide"></div>
-  <canvas id="disc" width="440" height="440" aria-label="玉と真ん中のずれ"></canvas>
+  <canvas id="disc" data-label="balance" width="440" height="440" aria-label="玉と真ん中のずれ"></canvas>
 </div>
 <div id="black"></div>
 
 <main id="title">
-  <h1>100mのはしご</h1>
-  <p id="controls"><span>スワイプ</span><span>マウス移動・矢印キー・WASD</span>で金色の玉を中央に</p>
+  <label id="language">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20M4 6.5h16M4 17.5h16"/>
+    </svg>
+    Language
+    <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="m1 1 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <select id="locale" aria-label="Language"><option value="ja">日本語</option></select>
+  </label>
+  <h1 data-text="title">100mのはしご</h1>
+  <p id="controls"><span data-text="swipe">スワイプで金色の玉を中央に</span><span data-text="keys">マウス移動・矢印キー・WASDで金色の玉を中央に</span></p>
   <p id="err" hidden></p>
-  <div class="row"><button class="go" id="start" disabled>準備しています</button></div>
+  <div id="loading">
+    <div><span id="phase" role="status">ゲームを読み込み中</span><b id="percent">0%</b></div>
+    <progress id="progress" max="100" value="0" aria-labelledby="phase"></progress>
+  </div>
+  <div class="row">
+    <button class="go" id="start" data-text="start" disabled hidden>はじめる</button>
+    <button id="settingsButton" aria-haspopup="dialog" aria-controls="settings" hidden>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M3 6h5m4 0h9M3 18h9m4 0h5M3 12h11m4 0h3"/>
+        <circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="14" cy="18" r="2"/>
+      </svg>
+      <span data-text="settings">設定</span>
+    </button>
+    <button class="go" id="retry" data-text="retry" hidden>再読み込み</button>
+  </div>
 </main>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <header><h2 data-text="settings" id="settingsTitle">設定</h2><button id="closeSettings" data-label="close" aria-label="閉じる">×</button></header>
+  <button id="homeSound"></button>
+</dialog>
 
 <section id="over" hidden>
   <h2 id="ot"></h2>
-  <div id="oh"><span class="vh">高さ </span><b></b><i>m</i></div>
-  <div id="os"><span class="vh">時間 </span><b></b><i>秒</i></div>
+  <div id="oh"><span class="vh" data-text="height">高さ </span><b></b><i>m</i></div>
+  <div id="os"><span class="vh" data-text="time">時間 </span><b></b><i data-text="second">秒</i></div>
   <p id="ob"></p>
   <div class="row">
-    <button class="go" id="again">もう一度</button>
-    <button class="xpost" id="share" aria-label="Xにシェア" disabled><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 2h3.7l-8.1 9.2L24 22h-7.4l-5.8-7.6L4 22H.3l8.7-9.9L0 2h7.6l5.2 6.9L18.9 2Zm-1.3 18h2L6.5 4H4.3Z"/></svg>にシェア</button>
-    <button class="sub" id="back">最初の画面へ</button>
-    <button id="options" disabled>画像・投稿文</button>
+    <button class="go" id="again" data-text="again">もう一度</button>
+    <button class="xpost" id="share" data-text="share" disabled>Xにシェア</button>
+    <button class="sub" id="back" data-text="back">ホームに戻る</button>
+    <button id="options" data-text="options" disabled>画像・投稿文</button>
   </div>
 </section>
 
 <dialog id="sharing" aria-labelledby="shareTitle">
-  <header><h2 id="shareTitle">記録をシェア</h2><button id="closeShare" aria-label="閉じる">×</button></header>
+  <header><h2 id="shareTitle" data-text="shareTitle">記録をシェア</h2><button id="closeShare" data-label="close" aria-label="閉じる">×</button></header>
   <img id="card" hidden alt="今回の記録">
   <p id="how" role="status"></p>
   <div class="row">
-    <a id="save" class="sub" download="100m-hashigo.png" hidden>画像を保存</a>
-    <button id="copyImage" class="sub" hidden>画像をコピー</button>
+    <a id="save" data-text="save" class="sub" download="100m-hashigo.png" hidden>画像を保存</a>
+    <button id="copyImage" data-text="copyImage" class="sub" hidden>画像をコピー</button>
   </div>
-  <textarea id="postText" readonly rows="4" aria-label="投稿文"></textarea>
+  <textarea id="postText" data-label="postText" readonly rows="4" aria-label="投稿文"></textarea>
   <div class="row">
-    <button id="copyText" class="sub">投稿文をコピー</button>
-    <a id="intent" class="xpost" rel="noopener noreferrer">Xで投稿する</a>
+    <button id="copyText" data-text="copyText" class="sub">投稿文をコピー</button>
+    <a id="intent" data-text="post" class="xpost" rel="noopener noreferrer">Xで投稿する</a>
   </div>
 </dialog>
 
-<script src="js/lib/three.min.js"></script>
-<script src="js/core/physics.js"></script>
-<script src="js/lib/meshopt.js"></script>
-<script src="js/core/models.js"></script>
-<script src="js/scene/props.js"></script>
-<script src="js/scene/ground.js"></script>
-<script src="js/scene/react.js"></script>
-<script src="js/scene/air.js"></script>
-<script src="js/audio/breath.js"></script>
-<script src="js/audio/sound.js"></script>
-<script src="js/scene/water.js"></script>
-<script src="js/scene/world.js"></script>
-<script src="js/character/fingers.js"></script>
-<script src="js/character/cloth.js"></script>
-<script src="js/character/body.js"></script>
-<script src="js/character/bones.js"></script>
-<script src="js/scene/rig.js"></script>
-<script src="js/scene/stage.js"></script>
-<script src="js/share.js"></script>
-<script src="js/main.js"></script>
+<script src="js/messages.js"></script>
+<script src="js/home.js"></script>
+<script>
+  // 言語データやホームのコード自体が届かなかった場合にも再試行できるようにする。
+  if (typeof messages === 'undefined' || typeof Home === 'undefined') {
+    document.getElementById('loading').hidden = true;
+    const retry = document.getElementById('retry');
+    retry.hidden = false;
+    retry.textContent = '再読み込み / Retry';
+    retry.onclick = () => location.reload();
+  }
+</script>
+<script defer src="js/lib/three.min.js"></script>
+<script defer src="js/core/physics.js"></script>
+<script defer src="js/lib/meshopt.js"></script>
+<script defer src="js/core/models.js"></script>
+<script defer src="js/scene/props.js"></script>
+<script defer src="js/scene/ground.js"></script>
+<script defer src="js/scene/react.js"></script>
+<script defer src="js/scene/air.js"></script>
+<script defer src="js/audio/breath.js"></script>
+<script defer src="js/audio/sound.js"></script>
+<script defer src="js/scene/water.js"></script>
+<script defer src="js/scene/world.js"></script>
+<script defer src="js/character/fingers.js"></script>
+<script defer src="js/character/cloth.js"></script>
+<script defer src="js/character/body.js"></script>
+<script defer src="js/character/bones.js"></script>
+<script defer src="js/scene/rig.js"></script>
+<script defer src="js/scene/stage.js"></script>
+<script defer src="js/share.js"></script>
+<script defer src="js/main.js"></script>
 </body>
 </html>
