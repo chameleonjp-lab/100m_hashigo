@@ -7,6 +7,25 @@ const Home = (() => {
   let locale, phase = 'loading', percent = 0, failure = '';
   const t = key => messages[locale][key];
 
+  // 端からのスワイプをブラウザの履歴移動より先に受け取る。履歴自体は変更しない。
+  const captureGesture = { passive: false, capture: true };
+  let edgeTouch = null;
+  window.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    edgeTouch = e.touches.length === 1 && Math.min(t.clientX, innerWidth - t.clientX) <= 28
+      ? { x: t.clientX, y: t.clientY } : null;
+    // 操作領域は最初から抑止し、ボタンやスクロール領域は横移動だけを抑止する。
+    if (edgeTouch && e.target === $('view') && e.cancelable) e.preventDefault();
+  }, captureGesture);
+  window.addEventListener('touchmove', e => {
+    if (!edgeTouch || e.touches.length !== 1 || !e.cancelable) return;
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - edgeTouch.x) > Math.abs(t.clientY - edgeTouch.y)) e.preventDefault();
+  }, captureGesture);
+  window.addEventListener('wheel', e => {
+    if (!e.ctrlKey && e.cancelable && Math.abs(e.deltaX) > Math.abs(e.deltaY)) e.preventDefault();
+  }, captureGesture);
+
   function initialLocale() {
     const lang = new URLSearchParams(location.search).get('lang');
     if (lang === 'pt-BR') return 'pt';

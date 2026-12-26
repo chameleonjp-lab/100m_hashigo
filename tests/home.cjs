@@ -20,6 +20,23 @@ for (const engine of [chromium, webkit]) {
     });
     await page.goto(base);
     assert.equal(await page.inputValue('#locale'), 'zh-Hant');
+    await page.evaluate(() => {
+      function touch(target, type, x, y) {
+        const ev = new Event(type, {bubbles:true, cancelable:true});
+        Object.defineProperty(ev, 'touches', {value:[{clientX:x,clientY:y}]});
+        return !document.querySelector(target).dispatchEvent(ev);
+      }
+      const length = history.length;
+      for (const edge of [2, innerWidth - 2]) {
+        if (!touch('#view', 'touchstart', edge, 90)) throw Error('端の操作を取得できません');
+        if (touch('#language', 'touchstart', edge, 30)) throw Error('ボタンを押せません');
+        if (touch('#title', 'touchmove', edge, 80)) throw Error('縦スクロールできません');
+        if (!touch('#title', 'touchmove', innerWidth / 2, 32)) throw Error('横移動が残っています');
+      }
+      const wheel = (deltaX, deltaY) => !window.dispatchEvent(new WheelEvent('wheel', {deltaX,deltaY,cancelable:true}));
+      if (!wheel(-100, 2) || !wheel(100, -2) || wheel(0, 3)) throw Error('トラックパッドの方向判定');
+      if (length !== history.length) throw Error('履歴が変更されました');
+    });
     assert.ok(await page.isVisible('#loading'));
     assert.ok(!await page.isVisible('#start'));
     assert.ok(await page.evaluate(() => document.querySelector('#poster img').naturalWidth > 0));
