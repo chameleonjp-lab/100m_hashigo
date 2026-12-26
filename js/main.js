@@ -140,6 +140,23 @@
     cv.addEventListener('pointerdown', e => { if (state !== 'play') return; const tc = e.pointerType !== 'mouse'; lastTouch = tc; if (falls()) { if (lk.id === null) lookStart(e, true); return; } if (tc) { touch.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); } });
   }
   bindCanvas();
+  // 一時停止中の背景タップ。指を離してから再開し、同じ操作で移動や落下スキップをさせない。
+  let resumeTap = null;
+  const onPausedScreen = e => state === 'pause' && e.target === cv && !$('qualityDialog').hasAttribute('open');
+  const moved = (e, tap) => Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 12;
+  addEventListener('pointerdown', e => {
+    resumeTap = onPausedScreen(e) && e.isPrimary && e.button === 0
+      ? { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp } : null;
+  });
+  addEventListener('pointermove', e => {
+    if (resumeTap?.id === e.pointerId && moved(e, resumeTap)) resumeTap = null;
+  });
+  addEventListener('pointercancel', () => { resumeTap = null; });
+  addEventListener('pointerup', e => {
+    const tap = resumeTap;
+    resumeTap = null;
+    if (tap?.id === e.pointerId && onPausedScreen(e) && !moved(e, tap) && e.timeStamp - tap.time < 600) pause(false);
+  });
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) stop(e); }, { passive: false });
   const REACH = 55; // 指をこの距離(px)動かすと力が1、その2倍で最大の2
   addEventListener('pointermove', e => { if (falls()) { if (e.pointerId === lk.id) lookMove(e); else if (lk.id === null && e.buttons) lookStart(e, false); return; } if (e.pointerType !== 'mouse') { const t = touch.get(e.pointerId); if (t) { t.x = (e.clientX - t.x0) / REACH; t.y = (e.clientY - t.y0) / REACH; } return; } // 円の中心は、触った場所から動かさない
@@ -149,7 +166,7 @@
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { lookEnd(e, n === 'pointercancel'); touch.delete(e.pointerId); });
   addEventListener('keydown', e => { if ($('qualityDialog').hasAttribute('open') || state === 'title' || state === 'over' || (e.target instanceof HTMLButtonElement && /^(Space|Enter)$/.test(e.code))) return; const k = e.code; if (/^(Key[WASD]|Arrow|Space)/.test(k)) e.preventDefault(); if (e.repeat) return; if (falls() && (k === 'Space' || k === 'Enter')) { e.preventDefault(); if (performance.now() - lk.since > 450) skip(); return; } keys.add(k); if (k === 'KeyV') nextView(); if (falls() && /^Digit[1-4]$/.test(k)) { fv = +k[5] - 1; viewName(); } if (k === 'KeyP' || k === 'Escape') pause(state === 'play'); });
   addEventListener('keyup', e => keys.delete(e.code));
-  const dropAll = () => { keys.clear(); touch.clear(); mouse.x = mouse.y = 0; lk.id = null; };
+  const dropAll = () => { keys.clear(); touch.clear(); mouse.x = mouse.y = 0; lk.id = null; resumeTap = null; };
   addEventListener('blur', dropAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(true); });
   // 落ちている間: スワイプ(ドラッグ)した向きを見回す。動かさずに離したら、結果までとばす

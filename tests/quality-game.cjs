@@ -45,9 +45,25 @@ test('Chromium 画質変更とプレイの継続', async t => {
     window.round = __game.sim;
     window.score = [round.p.L, round.t];
   });
-  await page.click('#bqual');
+  // ボタン操作・ドラッグ・画質ダイアログの外側へのタップでは再開しない。
+  const paused = async () => assert.equal(await page.evaluate(() => __game.state), 'pause');
+  await page.tap('#bshake');
+  await paused();
+  await page.mouse.move(50, 100);
+  await page.mouse.down();
+  await page.mouse.move(150, 100);
+  await page.mouse.move(50, 100);
+  await page.mouse.up();
+  await paused();
+  await page.tap('#bqual');
+  await page.touchscreen.tap(25, 80);
+  await paused();
   await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(() => __game.state), 'pause');
+  await paused();
+  await page.mouse.click(50, 100);
+  assert.equal(await page.evaluate(() => __game.state), 'play');
+  await page.tap('#bpause');
+  await paused();
 
   for (const value of ['high', 'auto']) {
     await page.click('#bqual');
@@ -63,7 +79,10 @@ test('Chromium 画質変更とプレイの継続', async t => {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('ladder50.quality'))), value);
   }
 
-  await page.click('#bpause');
+  // 画質変更でキャンバスが入れ替わった後も、背景タップで同じプレイに戻れる。
+  await page.touchscreen.tap(180, 158);
+  assert.ok(await page.evaluate(() => __game.state === 'play' && __game.sim === round &&
+    round.p.L === score[0] && round.t === score[1] && document.getElementById('set').hidden));
   const session = await page.context().newCDPSession(page);
   for (const [type, x] of [['touchStart', 120], ['touchMove', 200]]) {
     await session.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y: 350 }] });
