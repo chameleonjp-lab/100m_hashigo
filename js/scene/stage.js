@@ -32,9 +32,9 @@
       scene: sc, cam, get on() { return !!home; },
       enter() { if (home) return; home = man.group.parent; sc.add(man.group); man.group.position.set(0, 0, 0); man.group.quaternion.identity(); t = 0; man.letGo(); for (let i = 0; i < 50; i++) man.curtsy(0, i / 50, 1 / 50); },
       leave() { if (!home) return; home.add(man.group); home = null; man.letGo(); },
-      draw(ren, dt, calm) {
+      draw(ren, dt, calm, W = innerWidth, H = innerHeight) {
         for (let n = Math.min(4, Math.ceil(dt * 50)), i = 0; i < n; i++) { t += Math.min(dt, .08) / n; man.curtsy(calm ? .85 : depth(t), t, Math.min(dt, .08) / n); }
-        const W = innerWidth, H = innerHeight, a = W / H, tall = a < 1; cam.aspect = a; cam.fov = tall ? 40 : 27; // 文字と重ならないよう、横長の画面では右へ、縦長の画面では上へ寄せて映す
+        const a = W / H, tall = a <= 1; cam.aspect = a; cam.fov = tall ? 40 : 27; // 文字と重ならないよう、横長の画面では右へ、縦長の画面では上へ寄せて映す
         const d = tall ? Math.max(5.5, 2.05 / (a * 2 * Math.tan(cam.fov * Math.PI / 360))) : 4.9; cam.position.set(-.35 + (calm ? 0 : Math.sin(t * .22) * .12), 1.12, -d); cam.lookAt(0, .86, 0);
         if (tall) cam.setViewOffset(W, H, 0, H * .225, W, H); else cam.setViewOffset(W, H, -W * Math.min(.21, .09 + (a - 1) * .15), 0, W, H); cam.updateProjectionMatrix();
         const e = ren.toneMappingExposure, u = ren.shadowMap.autoUpdate; ren.shadowMap.autoUpdate = true; ren.toneMappingExposure = .9; ren.setRenderTarget(null); ren.autoClear = false; ren.clear(); ren.render(sc, cam); ren.toneMappingExposure = e; ren.shadowMap.autoUpdate = u;

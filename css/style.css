@@ -1,3 +1,8 @@
+/* 画面に使う文字だけを同梱。ライセンスは licenses/OFL-*.txt */
+@font-face{font-family:"Barlow Semi Condensed";font-weight:600;font-display:swap;src:url("../assets/fonts/BarlowSemiCondensed-SemiBold.woff") format("woff")}
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:500;font-display:swap;src:url("../assets/fonts/ZenKakuGothicNew-Medium.woff") format("woff")}
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:700;font-display:swap;src:url("../assets/fonts/ZenKakuGothicNew-Bold.woff") format("woff")}
+@font-face{font-family:"Zen Kaku Gothic New";font-weight:900;font-display:swap;src:url("../assets/fonts/ZenKakuGothicNew-Black.woff") format("woff")}
 :root{color-scheme:light;--ink:#14202b;--sky:#1f5f9e;--or:#e2491a;--pale:#e6eff6;--num:"Barlow Semi Condensed","Zen Kaku Gothic New",sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overscroll-behavior:none}
@@ -29,22 +34,114 @@ button{min-height:44px;cursor:pointer;border:0;border-radius:6px;padding:8px 16p
 #hud.fall #fallbox{display:flex}#hud.landed>#fallbox,#hud.landed>#say{opacity:0!important}#hud>*{transition:opacity .8s}#hud.bare>:not(#fallbox,#menu){opacity:0!important}#hud.bare #menu button:not(#bview){display:none}#hud.bare #menu{opacity:.6}#hud.bare #menu:hover{opacity:1}#fallbox.red{color:#ff2b1c}#mini{position:absolute;left:22px;top:136px;width:170px;height:214px;border:2px solid #fff;border-radius:4px;padding:3px 7px;font-size:13px;line-height:1.3;display:flex;align-items:flex-end;box-sizing:border-box}#mini[hidden]{display:none}#lookhint{display:none;position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:16px}#hud.fall #lookhint{display:block}#hud.fall :is(#guide,#disc,#wind,#hgt){display:none}
 #set{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;gap:10px;width:min(300px,80vw)}#hud #set button{font-size:16px;padding:12px 16px;background:#101c27e6}
 .stick{position:fixed;width:220px;height:220px;margin:-110px;border:2px solid #ffffffb0;background:radial-gradient(circle,#0000 54px,#ffffff70 55px 56px,#0000 57px);border-radius:50%;pointer-events:none}.stick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#ffffffc8}
-#title,#over{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:auto;padding:24px max(5vw,18px) 34px;background:linear-gradient(8deg,#0c1a27e6 8%,#0c1a2799 42%,#0c1a2700 78%);color:#fff}
+#title,#over{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-start;overflow:auto;padding:24px max(5vw,18px) max(24px,env(safe-area-inset-bottom));background:linear-gradient(8deg,#0c1a27e6 8%,#0c1a2799 42%,#0c1a2700 78%);color:#fff}
 #title>*,#over>*{flex:none}
 #title h1{font-size:clamp(38px,7vw,66px);font-weight:900;line-height:1.05;margin:auto 0 10px;letter-spacing:-.01em}
 #title p{max-width:34em;margin:0 0 16px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 #over h2{font-size:clamp(30px,5vw,46px);line-height:1.15;font-weight:900;margin:auto 0 6px}
-#over{justify-content:flex-start;background:linear-gradient(90deg,#120405e0,#120405a0 38%,#12040500 60%)}#over h2{color:#ffd98a}
+#over{background:linear-gradient(90deg,#120405e0,#120405a0 38%,#12040500 60%)}#over h2{color:#ffd98a}
 /* 記録: 高さをいちばん大きく、時間をその次に */
 #oh,#os{font-family:var(--num);font-weight:600;line-height:.95;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 2px 18px #12040599}#oh b,#os b{font-weight:600}#oh.long b{font-size:.8em}#oh i,#os i{font-style:normal;font-size:.4em;margin-left:.1em}
-#oh{font-size:min(15vw,34vh,230px);letter-spacing:-.02em;margin-left:-.03em}#os{font-size:min(8vw,18vh,124px);margin-top:.12em}#over #ob{font-size:clamp(16px,1.6vw,22px);color:#e9cfc4;margin:14px 0 22px;min-height:1.5em}
+#oh{font-size:min(14vw,30vh,230px);letter-spacing:-.02em;margin-left:-.03em}#os{font-size:min(8vw,15vh,124px);margin-top:.12em}#over #ob{font-size:clamp(16px,1.6vw,22px);color:#e9cfc4;margin:14px 0 22px;min-height:1.5em}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media (max-aspect-ratio:1/1){#over{background:linear-gradient(0deg,#120405f2 30%,#120405b8 48%,#12040500 66%);padding-bottom:26px}#over h2{font-size:26px}#oh{font-size:min(31vw,22vh)}#os{font-size:min(17vw,12vh)}#over #ob{margin:10px 0 18px}}
-@media (max-height:480px){#over{padding-top:14px;padding-bottom:14px}#over h2{font-size:20px;margin-bottom:2px}#over #ob{margin:6px 0 10px;font-size:15px}#over .row button{min-height:44px;padding-block:4px}}
+@media (max-aspect-ratio:1/1){#over{background:linear-gradient(0deg,#120405f2 30%,#120405b8 48%,#12040500 66%);}#over h2{font-size:26px}#oh{font-size:min(27vw,17vh)}#os{font-size:min(15vw,9vh)}#over #ob{margin:10px 0 18px}}
+
 #over p{margin:0;max-width:36em}
-@media(max-width:640px){#fallbox{gap:14px}#fallbox b{font-size:38px}#fallbox b#fn{font-size:27px}#set{top:64%}#mini{left:auto;right:12px;top:206px;width:116px;height:150px;font-size:12px}#fallbox{top:128px}#time{font-size:44px;left:16px}#hgt{top:56px;left:17px}#wind{top:86px;left:16px}#menu{max-width:62%}#disc{top:auto;left:10px;bottom:12px;width:104px;height:104px;margin-left:0}#guide{top:auto;bottom:282px}#say{font-size:17px;top:150px}#hud.fall #say,#hud.fall~#say{top:212px}td{overflow-wrap:anywhere}th{min-width:5.2em}}
 @media(min-width:641px) and (max-width:1180px){#fallbox{top:70px}}
 @media(max-height:680px) and (min-width:641px){#set{top:66%}}
-@media(max-height:480px) and (min-width:641px){#fallbox{top:62px;gap:18px}#fallbox b{font-size:36px}#fallbox b#fn{font-size:26px}#hud.fall #say{top:132px}}
-@media(max-height:480px){#set{top:72%;width:min(460px,64vw);grid-template-columns:1fr 1fr}#mini{left:16px;right:auto;top:108px;width:100px;height:128px;font-size:12px}#time{font-size:40px;left:16px}#hgt{left:16px;top:48px}#wind{left:16px;top:74px}#guide{top:112px}#title h1{font-size:34px}#disc{width:104px;height:104px;margin-left:-52px}}
+@media(max-width:640px){
+  #fallbox{gap:12px;top:128px}
+  #fallbox b{font-size:34px}
+  #fallbox b#fn{font-size:25px}
+  #set{top:64%;width:min(310px,90vw)}
+  #mini{left:auto;right:12px;top:36%;width:min(27vw,116px);height:min(34vw,150px);font-size:12px}
+  #time{font-size:44px;left:16px}
+  #hgt{top:56px;left:17px}
+  #wind{top:103px;left:16px}
+  #disc{top:auto;left:10px;bottom:12px;width:104px;height:104px;margin-left:0}
+  #guide{top:auto;bottom:32%;font-size:18px}
+  #guide svg{width:30px;height:30px}
+  #say{font-size:17px;top:150px}
+  #hud.fall #say{top:212px}
+  #menu{right:10px;top:10px;gap:5px;max-width:calc(100% - 151px)}
+  #hud #menu button{padding:5px 9px;font-size:13px;white-space:nowrap}
+  #best{display:block;margin:1px 0 0;font-size:12px}
+  #hud #set button{padding:6px 4px;font-size:14px}
+}
+@media(max-height:560px){
+  #set{top:auto;bottom:12px;transform:translateX(-50%);width:min(440px,92vw);grid-template-columns:1fr 1fr;gap:6px}
+  #hud #set button{padding:5px;font-size:14px}
+  #guide{top:auto;bottom:14%;font-size:18px}
+  #say{top:46%;font-size:16px}
+  #lookhint{font-size:13px;bottom:12px}
+  #hud.fall #say{top:60%}
+  #time{font-size:36px;left:16px}
+  #hgt{left:16px;top:48px}
+  #wind{left:16px;top:88px}
+  #title h1{font-size:34px}
+  #disc{width:88px;height:88px}
+  #hud.fall #fallbox{top:65px}
+}
+@media(max-height:560px) and (min-width:641px){
+  #disc{margin-left:-44px}
+  #fallbox{gap:18px}
+  #fallbox b{font-size:36px}
+  #fallbox b#fn{font-size:26px}
+}
+@media(max-height:560px) and (max-width:440px){
+  #hud.fall #fallbox{top:120px}
+}
+#controls span:first-child{display:none}
+@media(pointer:coarse){
+  #controls span:first-child{display:inline}
+  #controls span:last-child{display:none}
+}
+#over .row{gap:8px}
+#over button{white-space:nowrap}
+#options{color:#fff;background:#140a0aa6;border:1px solid #ffffff99}
+#options:hover{background:#351720}
+.xpost,#sharing a{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-weight:700}
+.xpost{background:#050505;color:white;border:1px solid #ffffff66}
+.xpost:hover{background:#252525}
+#share:disabled,#options:disabled{opacity:.6;cursor:wait}
+#sharing:not([open]){display:none}
+#sharing{
+  position:fixed;inset:0;margin:auto;z-index:1;width:min(456px,94vw);height:fit-content;
+  max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;
+  border:0;border-radius:14px;background:#201619;color:white;padding:12px 20px 20px;
+  box-shadow:0 12px 64px #0008;font-size:15px;line-height:1.55
+}
+#sharing::backdrop{background:#080005b8}
+#sharing header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#shareTitle{font-size:21px;margin:0}
+#closeShare{background:transparent;font-size:28px;padding:0;width:44px;margin-right:-10px}
+#card{display:block;width:100%;border-radius:6px}
+#postText,#card{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}
+#postText{display:block;resize:none;width:100%;margin:14px 0 10px;border:0;border-radius:6px;font:inherit;font-size:16px;line-height:1.4;padding:8px}
+#how{margin:10px 0;color:#ffe0af}
+#sharing .row>*{flex:auto;padding:8px;min-height:44px;border-radius:6px;text-decoration:none}
+@media(max-width:1000px){
+  #over .row{display:grid;grid-template-columns:repeat(2,1fr);width:min(340px,100%)}
+  #over button{padding:6px;font-size:16px;min-height:46px}
+}
+@media(max-height:560px){
+  #over{padding-block:10px}
+  #over #ob{margin:5px 0 8px;font-size:14px}
+  #over #ob:empty{display:none}
+  #over h2{font-size:21px}
+  #oh{font-size:min(16vw,24vh)}
+  #os{font-size:min(9vw,12vh)}
+  #over button{min-height:44px}
+  #over .row{margin-top:10px}
+  #sharing{padding:6px 14px 14px}
+}
+/* 横向きの端末でも画像と投稿ボタンを同時に確認できるようにする。 */
+@media(min-width:560px) and (max-height:560px){
+  #sharing[open]{display:grid;width:min(780px,96vw);grid-template-columns:1fr minmax(260px,1fr);column-gap:16px;align-items:center;font-size:14px}
+  #sharing header{grid-column:1/-1;margin:0}
+  #card{grid-column:1;grid-row:2/4;max-height:160px;object-fit:contain}
+  #how{grid-column:1;grid-row:4;margin:4px 0 0;font-size:13px;line-height:1.35}
+  #sharing .row,#postText{grid-column:2}
+  #postText{margin:6px 0}
+}

@@ -15,14 +15,22 @@
   try {
     if (!self.THREE) throw new Error('3D表示の部品を読み込めませんでした。通信を確かめて、開き直してください。');
     ren = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-  } catch (e) { fail = self.THREE ? 'この環境では3D表示(WebGL)を使えないため、ゲームを始められません。' : e.message; $('start').textContent = '始められません'; $('err').hidden = false; $('err').textContent = fail; }
-  const lite = quality === 'low' || quality === 'auto' && (touchy || (navigator.hardwareConcurrency || 8) <= 2); // スマートフォンは軽い描写、パソコンは細かい描写
-  let ratio = Math.min(devicePixelRatio || 1, lite ? 1.5 : 2);
+  } catch (e) { fail = self.THREE ? '3D表示（WebGL）が使えません。端末のブラウザ（Safari・Chromeなど）で開き直してください。' : e.message; $('start').textContent = '始められません'; $('err').hidden = false; $('err').textContent = fail; }
+  // 一部の WebView は浮動小数点の描画先を作れない。軽量表示と通常の色バッファを使う。
+  const hdr = ren?.capabilities.isWebGL2 && (ren.extensions.has('EXT_color_buffer_float') || ren.extensions.has('EXT_color_buffer_half_float'));
+  const bufferType = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const lite = !hdr || quality === 'low' || quality === 'auto' && (touchy || (navigator.hardwareConcurrency || 8) <= 2); // スマートフォンは軽い描写、パソコンは細かい描写
+  let ratio = 1, scale = 1;
   const camN = fail ? null : new THREE.PerspectiveCamera(70, 1, .025, 1500), camF = fail ? null : new THREE.PerspectiveCamera(70, 1, 1.2, 40000), camI = fail ? null : new THREE.PerspectiveCamera(27, 1, .1, 200);
-  function size() { if (!ren) return; const w = innerWidth, h = innerHeight; ren.setPixelRatio(ratio); ren.setSize(w, h, false); const a = w / h, v = 2 * Math.atan(Math.max(Math.tan(.56), Math.tan(.545) / a)) * 57.3; fov = Math.min(104, v); for (const c of [camN, camF]) c.aspect = a;
+  function size() {
+    if (!ren || !innerWidth || !innerHeight) return;
+    // 高密度タブレット・大画面で複数の描画先がメモリを使い切るのを防ぐ。
+    const w = innerWidth, h = innerHeight;
+    ratio = scale * Math.min(devicePixelRatio || 1, lite ? 1.5 : 2, Math.sqrt((lite ? 1500000 : 2600000) / (w * h)));
+    ren.setPixelRatio(ratio); ren.setSize(w, h, false); const a = w / h, v = 2 * Math.atan(Math.max(Math.tan(.56), Math.tan(.545) / a)) * 57.3; fov = Math.min(104, v); for (const c of [camN, camF]) c.aspect = a;
     // 描き直し用の画面は、作り直さずに大きさだけを変える(作り直すと、描く準備がやり直しになって止まる)
     ren.getDrawingBufferSize(dbs); if (blur && (blur.w !== dbs.x || blur.h !== dbs.y)) { blur.rt.setSize(blur.w = dbs.x, blur.h = dbs.y); blur.has = false; } if (post && (post.w !== dbs.x || post.h !== dbs.y)) { post.rt.setSize(post.w = dbs.x, post.h = dbs.y); post.m.uniforms.A.value = dbs.x / dbs.y; } }
-  const dbs = self.THREE && new THREE.Vector2(); let newRatio = 0, cuts = 0, before = 0, seen2 = 0; // newRatio: 次のコマの始めに変える細かさ
+  const dbs = self.THREE && new THREE.Vector2(); let newScale = 0, cuts = 0, before = 0, seen2 = 0; // newScale: 次のコマの始めに変える細かさ
   let fov = 70, zoom = 1;
 
   // ---- 速さによる画面のぶれ ----
@@ -31,7 +39,7 @@
   // 落ちる場面で使う描き方を、始まる前にすべて1回ずつ小さく描いておく。落ちる瞬間に準備が走ると、画面が止まるため
   let cold = true;
   function warmAll() {
-    cold = false; react.prep(); if (world.gfx) world.sun.shadow.needsUpdate = true; const was = [], see = s => s.traverse(o => { if (o === s) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }), man = rig.man.group, h0 = rig.all.parent, m0 = man.parent, t = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType }), ac = ren.autoClear; ren.autoClear = true;
+    cold = false; react.prep(); if (world.gfx) world.sun.shadow.needsUpdate = true; const was = [], see = s => s.traverse(o => { if (o === s) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }), man = rig.man.group, h0 = rig.all.parent, m0 = man.parent, t = new THREE.WebGLRenderTarget(64, 64, { type: bufferType }), ac = ren.autoClear; ren.autoClear = true;
     const both = () => { for (const [s, c] of [[world.scene, camF], [rig.scene, camN]]) { ren.setRenderTarget(t); ren.render(s, c); } };
     see(world.scene); see(rig.scene); both(); if (lite) { ren.setRenderTarget(null); ren.render(world.scene, camF); ren.render(rig.scene, camN); }
     world.scene.add(rig.all); rig.scene.add(man); both(); world.scene.add(man); ren.setRenderTarget(t); ren.render(world.scene, camF); world.scene.updateMatrixWorld(); for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } h0.add(rig.all); m0.add(man);
@@ -40,7 +48,7 @@
   let blur = null, air = null, warmed = false;
   function makeBlur() {
     const q = new THREE.Vector2(); ren.getDrawingBufferSize(q); const d = new THREE.DepthTexture(q.x, q.y, THREE.UnsignedInt248Type); d.format = THREE.DepthStencilFormat;
-    const rt = new THREE.WebGLRenderTarget(q.x, q.y, { type: THREE.HalfFloatType, depthTexture: d, stencilBuffer: true, samples: lite ? 0 : 4 });
+    const rt = new THREE.WebGLRenderTarget(q.x, q.y, { type: bufferType, depthTexture: d, stencilBuffer: true, samples: lite ? 0 : 4 });
     const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...world.splash.U, uw: { value: 0 }, cp: { value: new THREE.Vector3() }, t: { value: rt.texture }, d: { value: d }, inv: { value: new THREE.Matrix4() }, prev: { value: new THREE.Matrix4() }, k: { value: 0 }, tun: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: `varying vec2 v;uniform sampler2D t,d;uniform mat4 inv,prev;uniform float k,tun,uw,uW,uT;uniform vec3 cp;${world.splash.GLSL}
         void main(){float z=texture2D(d,v).x;vec4 w=inv*vec4(v*2.-1.,z*2.-1.,1.);w/=w.w;vec4 p=prev*vec4(w.xyz,1.);
@@ -58,7 +66,7 @@
   // パソコンの描画: 景色 → かげとかすみ → (落ちる間は)ぶれ → 手前のはしごと体 → 仕上げ
   let gp = null, gBg = null, gBuf = null;
   function drawPC(real, dt, falling) {
-    const to = target(); if (!gp) { gp = Gfx.Post(ren); gBuf = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); gBg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { t: { value: null } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 v;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}' })); gBg.frustumCulled = false; gBg.renderOrder = -1e6; rig.scene.add(gBg); }
+    const to = target(); if (!gp) { gp = Gfx.Post(ren); gBuf = new THREE.WebGLRenderTarget(4, 4, { type: bufferType, depthBuffer: false }); gBg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { t: { value: null } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 v;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}' })); gBg.frustumCulled = false; gBg.renderOrder = -1e6; rig.scene.add(gBg); }
     if (!blur || blur.w !== post.w || blur.h !== post.h) { if (blur) { blur.rt.dispose(); blur.m.dispose(); } blur = makeBlur(); } if (gBuf.width !== post.w || gBuf.height !== post.h) gBuf.setSize(post.w, post.h); gBg.visible = false;
     if (falling) blurSet(real, 0); else blur.has = false;
     ren.setRenderTarget(blur.rt); ren.clear(); if (world.sunk) world.dive(rig.all, rig.man.group, react.group); ren.render(world.scene, camF); if (world.sunk) world.rise();
@@ -68,7 +76,7 @@
   }
   let post = null; const eyeS = { lid: 0, to: 0, soft: 0, wet: 0, sp: 0, under: 0, veil: 0 };
   function makePost(w, h) {
-    const G = world.gfx, dt = G ? new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type) : null; if (dt) dt.format = THREE.DepthStencilFormat; const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, ...(G ? { depthTexture: dt, stencilBuffer: true } : {}) });
+    const G = world.gfx, dt = G ? new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type) : null; if (dt) dt.format = THREE.DepthStencilFormat; const rt = new THREE.WebGLRenderTarget(w, h, { type: bufferType, samples: lite ? 0 : 4, ...(G ? { depthTexture: dt, stencilBuffer: true } : {}) });
     const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: rt.texture }, A: { value: w / h }, T: { value: 0 }, sp: { value: 0 }, lid: { value: 0 }, soft: { value: 0 }, wet: { value: 0 }, under: { value: 0 }, veil: { value: 0 }, ex: { value: 1 }, ...(G ? { d: { value: dt }, P: { value: new THREE.Vector4() }, ao: { value: null }, apx: { value: new THREE.Vector2() }, kN: { value: 0 }, bl: { value: null } } : {}) }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: `varying vec2 v;uniform sampler2D t;uniform float A,T,sp,lid,soft,wet,under,veil,ex;${G ? Gfx.GLSL + 'uniform float kN;uniform sampler2D bl;' : ''}
         float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -116,18 +124,20 @@
   const keys = new Set(), mouse = { x: 0, y: 0 }, touch = new Map(), VIEWS = [['前', -21], ['手元', -40], ['真下', -76], ['外から', 0]]; let view = 0;
   const cv = $('view');
   // 端末やブラウザの機能(長押しメニュー、文字の選択、ダブルタップとピンチの拡大、引っぱって更新)を止める
-  const stop = e => { if (e.cancelable) e.preventDefault(); };
+  const stop = e => { if (e.cancelable && !$('sharing').contains(e.target)) e.preventDefault(); };
   for (const n of ['contextmenu', 'selectstart', 'dragstart', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(n, stop, { passive: false });
   for (const n of ['touchstart', 'touchmove', 'touchend']) cv.addEventListener(n, stop, { passive: false });
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) stop(e); }, { passive: false });
   const REACH = 55; // 指をこの距離(px)動かすと力が1、その2倍で最大の2
-  addEventListener('pointermove', e => { if (falls()) { if (e.pointerId === lk.id) lookMove(e); else if (lk.id === null && e.buttons) lookStart(e, false); return; } if (e.pointerType === 'touch') { const t = touch.get(e.pointerId); if (t) { t.x = (e.clientX - t.x0) / REACH; t.y = (e.clientY - t.y0) / REACH; } return; } // 円の中心は、触った場所から動かさない
+  addEventListener('pointermove', e => { if (falls()) { if (e.pointerId === lk.id) lookMove(e); else if (lk.id === null && e.buttons) lookStart(e, false); return; } if (e.pointerType !== 'mouse') { const t = touch.get(e.pointerId); if (t) { t.x = (e.clientX - t.x0) / REACH; t.y = (e.clientY - t.y0) / REACH; } return; } // 円の中心は、触った場所から動かさない
+    if (state !== 'play' || touch.size || e.target !== cv) return;
+    lastTouch = false;
     const r = Math.min(innerWidth, innerHeight) * .40; let x = (e.clientX - innerWidth / 2) / r, y = (e.clientY - innerHeight / 2) / r; const d = Math.hypot(x, y), k = d < .05 ? 0 : 2 * Math.min(1, (d - .05) / .95) / d; mouse.x = x * k; mouse.y = y * k; });
-  cv.addEventListener('pointerdown', e => { const tc = e.pointerType === 'touch'; lastTouch = tc; if (falls()) { if (lk.id === null) lookStart(e, true); return; } if (tc) { touch.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); } });
+  cv.addEventListener('pointerdown', e => { if (state !== 'play') return; const tc = e.pointerType !== 'mouse'; lastTouch = tc; if (falls()) { if (lk.id === null) lookStart(e, true); return; } if (tc) { touch.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); } });
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { lookEnd(e, n === 'pointercancel'); touch.delete(e.pointerId); });
-  addEventListener('keydown', e => { if (state === 'title' || state === 'over') return; const k = e.code; if (/^(Key[WASD]|Arrow|Space)/.test(k)) e.preventDefault(); if (e.repeat) return; if (falls() && (k === 'Space' || k === 'Enter')) { e.preventDefault(); if (performance.now() - lk.since > 450) skip(); return; } keys.add(k); if (k === 'KeyV') nextView(); if (falls() && /^Digit[1-4]$/.test(k)) { fv = +k[5] - 1; viewName(); } if (k === 'KeyP' || k === 'Escape') pause(state === 'play'); });
+  addEventListener('keydown', e => { if (state === 'title' || state === 'over' || (e.target instanceof HTMLButtonElement && /^(Space|Enter)$/.test(e.code))) return; const k = e.code; if (/^(Key[WASD]|Arrow|Space)/.test(k)) e.preventDefault(); if (e.repeat) return; if (falls() && (k === 'Space' || k === 'Enter')) { e.preventDefault(); if (performance.now() - lk.since > 450) skip(); return; } keys.add(k); if (k === 'KeyV') nextView(); if (falls() && /^Digit[1-4]$/.test(k)) { fv = +k[5] - 1; viewName(); } if (k === 'KeyP' || k === 'Escape') pause(state === 'play'); });
   addEventListener('keyup', e => keys.delete(e.code));
-  const dropAll = () => { keys.clear(); touch.clear(); };
+  const dropAll = () => { keys.clear(); touch.clear(); mouse.x = mouse.y = 0; lk.id = null; };
   addEventListener('blur', dropAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(true); });
   // 落ちている間: スワイプ(ドラッグ)した向きを見回す。動かさずに離したら、結果までとばす
@@ -206,7 +216,7 @@
     $('title').hidden = $('over').hidden = true; $('hud').hidden = false; $('set').hidden = true; $('black').style.opacity = 0; $('best').textContent = best[m] ? `最高 ${best[m].h.toFixed(1)}m` : ''; $('bpause').textContent = '一時停止'; document.activeElement?.blur();
     say('金色の玉を、真ん中に保つ', 5);
   }
-  function pause(on) { if (state !== 'play' && state !== 'pause') return; state = on ? 'pause' : 'play'; $('set').hidden = !on; $('bpause').textContent = on ? '再開する' : '一時停止'; if (on) say('止めています', 1e9); else { sayT = 0; dropAll(); } }
+  function pause(on) { if (state !== 'play' && state !== 'pause') return; state = on ? 'pause' : 'play'; $('set').hidden = !on; $('bpause').textContent = on ? '再開する' : '一時停止'; dropAll(); sticks(); if (on) say('止めています', 1e9); else { sayT = 0; $('say').style.opacity = 0; } }
   $('bpause').onclick = () => pause(state === 'play');
   let stage = null; const miniAt = { k: '', t: 0 };
   function finish() {
@@ -214,9 +224,11 @@
     $('hud').hidden = true; dropAll(); sticks(); $('over').hidden = false; $('over').scrollTop = 0; $('ot').textContent = rec ? (old ? '自己最高を更新' : '最初の記録') : '記録';
     $('oh').children[1].textContent = now.h.toFixed(1); $('os').children[1].textContent = now.t.toFixed(1); $('oh').classList.toggle('long', now.h >= 1000);
     $('ob').textContent = old ? `${rec ? '前の最高' : '最高'} ${old.h.toFixed(1)}m　${old.t.toFixed(1)}秒` : '';
-    stage ||= Stage.build(world.env, rig.man, lite); rig.man.body3 && rig.man.body3.bald(false); stage.enter(); stage.draw(ren, 0, calm); $('black').style.transition = 'opacity 1.1s'; $('black').style.opacity = 0; $('again').focus({ preventScroll: true });
+    stage ||= Stage.build(world.env, rig.man, lite); rig.man.body3 && rig.man.body3.bald(false); stage.enter();
+    ResultShare.prepare((w, h) => stage.draw(ren, 0, calm, w, h));
+    stage.draw(ren, 0, calm); $('black').style.transition = 'opacity 1.1s'; $('black').style.opacity = 0; $('again').focus({ preventScroll: true });
   }
-  function offStage() { if (stage) stage.leave(); $('black').style.transition = ''; }
+  function offStage() { ResultShare.reset(); if (stage) stage.leave(); $('black').style.transition = ''; }
   $('start').onclick = () => start('custom');
   $('again').onclick = () => start(mode);
   $('back').onclick = () => { offStage(); state = 'title'; $('over').hidden = true; $('title').hidden = false; $('black').style.opacity = 0; blackT = 0; sim = demo(); };
@@ -229,7 +241,7 @@
     const c = face.getContext('2d'), arc = (r, a = 0, b = 6.2832) => { c.beginPath(); c.arc(0, 0, r, a, b); }, ex = k, ez = k;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, GS, GS); c.setTransform(GS / 296, 0, 0, GS / 296, GS / 2, GS / 2);
     // 枠。光の当たり方で明暗が変わる、旋盤で削った金属
-    const m = c.createConicGradient(-2.2, 0, 0); for (const [p, v] of [[0, 250], [.07, 176], [.17, 92], [.27, 150], [.36, 214], [.45, 120], [.55, 66], [.66, 138], [.75, 208], [.84, 118], [.93, 186], [1, 250]]) m.addColorStop(p, `rgb(${v},${v + 3 | 0},${Math.min(255, v + 9)})`);
+    const m = c.createConicGradient?.(-2.2, 0, 0) || c.createLinearGradient(-145, 0, 145, 0); for (const [p, v] of [[0, 250], [.07, 176], [.17, 92], [.27, 150], [.36, 214], [.45, 120], [.55, 66], [.66, 138], [.75, 208], [.84, 118], [.93, 186], [1, 250]]) m.addColorStop(p, `rgb(${v},${v + 3 | 0},${Math.min(255, v + 9)})`);
     c.fillStyle = '#05090ecc'; arc(147); c.fill(); c.fillStyle = m; arc(144.5); c.arc(0, 0, 127, 0, 6.2832, true); c.fill();
     c.lineWidth = .5; for (let i = 0; i < 5; i++) { c.strokeStyle = i % 2 ? '#ffffff30' : '#00000030'; arc(130 + i * 3); c.stroke(); }
     c.lineWidth = 2; c.strokeStyle = '#0a0f15'; arc(127); c.stroke(); c.lineWidth = 1; c.strokeStyle = '#ffffff90'; arc(144.2, 3.4, 5.6); c.stroke();
@@ -302,7 +314,7 @@
   const pxu = () => innerHeight * ratio / 2 / Math.tan(camF.fov / 114.6); // 1m先の1mが、画面で何画素になるか
   function frame(now) {
     requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000 || 0); last = now;
-    if (newRatio) { ratio = newRatio; newRatio = 0; size(); } // 描いた後に大きさを変えると、1コマだけ画面が消えるため、描く前に変える
+    if (newScale) { scale = newScale; newScale = 0; size(); } // 描いた後に大きさを変えると、1コマだけ画面が消えるため、描く前に変える
     const dt = state === 'pause' ? 0 : real; clock += dt; step = dt;
     if (dt && state !== 'over') { if (state === 'play') readInput(); else { const c = sim.com(), l = .3; sim.input.x = clamp(-(1.8 * c.x + 1.8 * c.vx / l) / sim.safeX, -1, 1); sim.input.z = clamp(-(1.8 * c.z + 1.8 * c.vz / l) / sim.safeZ, -1, 1); } sim.advance(dt); }
     if (state === 'over' && stage) { soundTick(clock, 0); stage.draw(ren, dt, calm); return; }
@@ -404,7 +416,7 @@
     { const to = lite && !crash.on ? null : target(), // スマートフォンでは、着地した後だけ仕上げの描画を使う
        v = falling && ph !== 'down' ? clamp(sim.speed() / 36, 0, 1.2) : 0; if (far) { eyeS.to = eyeS.lid = eyeS.soft = eyeS.wet = 0; } eyeS.sp += (v * (far ? .25 : 1) - eyeS.sp) * Math.min(1, dt * 6); eyeS.wet += (clamp((v - .45) * 1.6, 0, 1) - eyeS.wet) * Math.min(1, dt * (ph === 'down' ? .8 : 2)); if (!falling) { eyeS.to = eyeS.lid = eyeS.soft = eyeS.wet = eyeS.under = eyeS.veil = 0; }
       ren.autoClear = false; if (world.gfx) { world.treesEye(camF.position); drawPC(real, dt, falling); } else { ren.setRenderTarget(to); if (falling) renderFall(real, sim.speed(), to); else { if (blur) blur.has = false; ren.clear(); ren.render(world.scene, camF); } ren.clearDepth(); ren.render(rig.scene, camN); if (to) showPost(dt); } }
-    const mini = $('mini'); mini.hidden = state === 'title' || state === 'over' || falling || ext;
+    const mini = $('mini'); mini.hidden = innerHeight <= 560 || state === 'title' || state === 'over' || falling || ext;
     if (!mini.hidden) { // 斜め後ろから見た自分の体。はしごの先端を画面の中に止めて、体の動きだけを見せる
       const k = innerWidth + 'x' + innerHeight + (state === 'play'); if (miniAt.k !== k || T > miniAt.t) { const r = mini.getBoundingClientRect(); Object.assign(miniAt, { k, t: T + 1, left: r.left, bottom: r.bottom, width: r.width, height: r.height }); } const c = miniAt, y = innerHeight - c.bottom; camI.aspect = c.width / c.height; camI.updateProjectionMatrix(); camI.position.set(q.x + 1.25, L + .35, q.z + 4.1); camI.lookAt(q.x, L - .50, q.z + .25);
       rig.man.draw(true, eye); ren.setScissorTest(true); ren.setScissor(c.left, y, c.width, c.height); ren.setViewport(c.left, y, c.width, c.height); ren.getClearColor(clr); ren.setClearColor(0x24384a, 1); ren.clear(); ren.shadowMap.autoUpdate = false; ren.render(rig.scene, camI); ren.shadowMap.autoUpdate = true; ren.setClearColor(clr); ren.setScissorTest(false); ren.setViewport(0, 0, innerWidth, innerHeight); rig.man.draw(false, eye);
@@ -413,7 +425,7 @@
     // 画面の表示
     soundTick(T, danger);
     if (state === 'play' || state === 'pause') {
-      $('time').firstChild.data = L.toFixed(1); $('hg').textContent = sim.t.toFixed(1); $('ws').textContent = wind.toFixed(1); $('arrow').setAttribute('transform', `rotate(${(sim.dir * 57.2958 + 90).toFixed(0)}) scale(${clamp(.6 + wind * .35, .6, 1.2).toFixed(2)})`); disc(danger); $('hud').classList.toggle('fall', falling); $('hud').classList.toggle('landed', ph === 'down' && blackT > .5); $('hud').classList.toggle('bare', falling && !lite && sim.fallT > 3); if (falling) { const d = Math.max(0, ph === 'down' ? 0 : bodyY - LadderSim.ground(land[0], land[1])); $('fh').textContent = d.toFixed(d < 10 ? 1 : 0); $('fn').hidden = ph === 'down'; $('fallbox').classList.toggle('red', ph !== 'down' && (calm || T % .5 < .25)); $('fv').textContent = Math.round(sim.speed() * 3.6); } guide(); sticks();
+      $('time').firstChild.data = L.toFixed(1); $('hg').textContent = sim.t.toFixed(1); $('ws').textContent = wind.toFixed(1); $('arrow').setAttribute('transform', `rotate(${(sim.dir * 57.2958 + 90).toFixed(0)}) scale(${clamp(.6 + wind * .35, .6, 1.2).toFixed(2)})`); disc(danger); $('hud').classList.toggle('fall', falling); $('hud').classList.toggle('landed', ph === 'down' && blackT > .5); $('hud').classList.toggle('bare', state === 'play' && falling && !lite && sim.fallT > 3); if (falling) { const d = Math.max(0, ph === 'down' ? 0 : bodyY - LadderSim.ground(land[0], land[1])); $('fh').textContent = d.toFixed(d < 10 ? 1 : 0); $('fn').hidden = ph === 'down'; $('fallbox').classList.toggle('red', ph !== 'down' && (calm || T % .5 < .25)); $('fv').textContent = Math.round(sim.speed() * 3.6); } guide(); sticks();
       $('dark').style.opacity = falling ? .25 : clamp((danger - .55) * .7, 0, .6);
       if (sayT > 0 && dt) { sayT -= dt; if (sayT <= 0) $('say').style.opacity = 0; }
       if (state === 'play' && !falling) { const one = (k, c, m) => { if (c && !told[k]) { told[k] = 1; say(m); } }; if (sim.t >= 30 && !told.g) { told.g = 1; say('ここからは、向きの指示なし'); } const hm = Math.floor(L / 50) * 50; if (hm >= 150) one('h' + hm, true, hm + 'm'); if (best[mode]) one('rec', L > best[mode].h, '自己最高を超えた'); }
@@ -421,14 +433,14 @@
     } else $('dark').style.opacity = 0;
     // 重いときは解像度を下げる
     if (state === 'play' && real > 0) { slow = slow * .97 + real * .03; seen2 += real; // 電池を節約する設定では1秒30コマに抑えられる。それは重いのではないので、下げない。下げても速くならなければ、そこでやめる
-      if (slow > .039 && ratio > .75 && cuts < 3 && seen2 > 2.5 && sim.t > 2 && (sim.phase === 'hold' || sim.phase === 'topple' && sim.fallT < 9)) { if (gp && !gp.light) { gp.cut(); slow = .03; seen2 = 0; } /* パソコンは、まず重なりのかげの計算をやめる */ else if (cuts && slow > before * .92) cuts = 9; else { if (world.hi && falling) world.hi.slim(); before = slow; newRatio = ratio * .82; cuts++; seen2 = 0; } } }
+      if (slow > .039 && ratio > .75 && cuts < 3 && seen2 > 2.5 && sim.t > 2 && (sim.phase === 'hold' || sim.phase === 'topple' && sim.fallT < 9)) { if (gp && !gp.light) { gp.cut(); slow = .03; seen2 = 0; } /* パソコンは、まず重なりのかげの計算をやめる */ else if (cuts && slow > before * .92) cuts = 9; else { if (world.hi && falling) world.hi.slim(); before = slow; newScale = scale * .82; cuts++; seen2 = 0; } } }
   }
   // パソコンだけの描画と、写真の空を読み込む。読み込めなければ、これまでの描き方で始める
   const extra = lite || fail ? null : new Promise(ok => { const s = document.createElement('script'); s.src = 'js/scene/gfx.js'; s.onload = () => Gfx.load().then(ok, ok); s.onerror = ok; document.head.append(s); setTimeout(ok, 20000); });
   if (!fail) Promise.allSettled([Models.ready, extra]).finally(() => setTimeout(() => {
     ren.outputColorSpace = THREE.SRGBColorSpace; ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = .82; ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap;
     world = World.build(ren, lite); rig = Rig.build(world.env, World.SUN, World.grain, lite); air = Air.build(rig.scene, lite ? 160 : 520); LadderSim.terrain = (x, z) => world.surf(x, z).y; LadderSim.canopy = world.canopy; LadderSim.water = (x, z) => world.surf(x, z).k === 'water'; react = Crash.build(world.scene, lite, rig.man.body3 && rig.man.body3.wig(), knock, v => rig.man.body3 && rig.man.body3.bald(v)); world.sun.shadow.autoUpdate = false; world.sun.shadow.needsUpdate = true;
-    size(); addEventListener('resize', size); last = performance.now();
+    size(); addEventListener('resize', () => { dropAll(); size(); }); last = performance.now();
     // 落下の途中で止まらないよう、着地点の部品と影の計算を先に用意しておく
     { let open = false; const go = () => { cold = true; if (open) return; open = true; $('start').disabled = false; $('start').textContent = 'はじめる'; }, LM = THREE.DefaultLoadingManager; LM.onLoad = go; LM.onProgress = (u, a, b) => { if (!open) $('start').textContent = `準備しています ${Math.floor(a / b * 100)}%`; }; setTimeout(go, 15000); world.photos().then?.(() => { cold = true; }); } world.patch(0, 3); rig.man.skin(skinOn); { const a = new THREE.Vector3(0, 1, 3); world.bodyShadow(ren, rig.man.body3, rig.man.group, a); } ren.compile(world.scene, camF); requestAnimationFrame(frame);
     self.__game = { world, ren, react, crash, cam: camN, eyeS, get snd() { return snd; }, get sim() { return sim; }, get state() { return state; }, get stage() { return stage; }, finish, rig, view: i => { view = i - 1; nextView(); } }; // 動作確認用

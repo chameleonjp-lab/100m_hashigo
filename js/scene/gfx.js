@@ -140,7 +140,9 @@
   }
   // 髪: 毛すじの色むらと細い光。のっぺりした丸みに見えないようにする
   function hair(m) {
-    m.roughness = .58; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat hh(float x){return fract(sin(x*91.7)*43758.5453);}float hs(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hh(i),hh(i+1.),f);}float hB;').replace('#include <color_fragment>', `#include <color_fragment>
+    m.roughness = .58; m.onBeforeCompile = s => {
+      if (!m.map) return; // 写真を読む前は vMapUv が宣言されない
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat hh(float x){return fract(sin(x*91.7)*43758.5453);}float hs(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hh(i),hh(i+1.),f);}float hB;').replace('#include <color_fragment>', `#include <color_fragment>
         {float u=vMapUv.x+sin(vMapUv.y*7.+hs(vMapUv.x*9.)*6.)*.006,w=fwidth(u);float a=clamp(1.3-w*70.,0.,1.),b=clamp(1.3-w*190.,0.,1.),c=clamp(1.3-w*520.,0.,1.);hB=(hs(u*46.)-.5)*a+(hs(u*130.+3.)-.5)*.8*b+(hs(u*380.+7.)-.5)*.7*c;diffuseColor.rgb*=1.+.95*hB;}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(vMapUv),s1=dFdy(vMapUv);vec3 tu=q0*s1.y-q1*s0.y;float l=length(tu);if(l>0.)normal=normalize(normal+tu/l*sign(s0.x*s1.y-s1.x*s0.y)*hB*1.25);}`); }; m.needsUpdate = true; return m;
