@@ -41,6 +41,7 @@ test('Chromium 画質変更とプレイの継続', async t => {
   await page.click('#start');
   await step();
   await page.click('#bpause');
+  assert.equal(await page.innerText('#resumeHint'), '画面をタップして再開');
   await page.evaluate(() => {
     window.round = __game.sim;
     window.score = [round.p.L, round.t];
@@ -80,7 +81,9 @@ test('Chromium 画質変更とプレイの継続', async t => {
   }
 
   // 画質変更でキャンバスが入れ替わった後も、背景タップで同じプレイに戻れる。
-  await page.touchscreen.tap(180, 158);
+  const hint = await page.locator('#resumeHint').boundingBox();
+  await page.touchscreen.tap(hint.x + hint.width / 2, hint.y + hint.height / 2);
+  assert.ok(!await page.isVisible('#pauseStatus'));
   assert.ok(await page.evaluate(() => __game.state === 'play' && __game.sim === round &&
     round.p.L === score[0] && round.t === score[1] && document.getElementById('set').hidden));
   const session = await page.context().newCDPSession(page);

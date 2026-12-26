@@ -259,13 +259,22 @@
   let ballAt = { x: 0, z: 0 }; // 画面に出す玉の位置(m)。物理の sim.ball をそのまま使う
   let sayT = 0, told = {}, runT = 0, blackT = 0, freeze = 0; const say = (m, s = 3) => { $('say').textContent = m; $('say').style.opacity = 1; sayT = s; };
   function start(m) {
-    $('set').prepend($('prefs'));
+    $('quit').before($('prefs'));
     $('hud').classList.remove('bare', 'fall', 'landed');
     offStage(); mode = m; sound(); sim = new LadderSim(m === 'custom' ? 'std' : m, m === 'custom' ? over() : {}); state = 'play'; told = {}; blackT = 0; ballAt = sim.ball; dropAll(); if (view === 3) { view = -1; nextView(); }
     $('title').hidden = $('over').hidden = true; $('hud').hidden = false; $('set').hidden = true; $('black').style.opacity = 0; $('best').textContent = best[m] ? `${tr("best")} ${best[m].h.toFixed(1)}m` : ''; $('bpause').textContent = tr('pause'); document.activeElement?.blur();
     say(tr('balance'), 5);
   }
-  function pause(on) { if (state !== 'play' && state !== 'pause') return; state = on ? 'pause' : 'play'; $('set').hidden = !on; $('bpause').textContent = on ? tr('resume') : tr('pause'); dropAll(); sticks(); if (on) say(tr('paused'), 1e9); else { sayT = 0; $('say').style.opacity = 0; } }
+  function pause(on) {
+    if (state !== 'play' && state !== 'pause') return;
+    state = on ? 'pause' : 'play';
+    $('set').hidden = !on;
+    $('bpause').textContent = tr(on ? 'resume' : 'pause');
+    sayT = 0;
+    $('say').style.opacity = 0;
+    dropAll();
+    sticks();
+  }
   $('bpause').onclick = () => pause(state === 'play');
   let stage = null; const miniAt = { k: '', t: 0 };
   function finish() {

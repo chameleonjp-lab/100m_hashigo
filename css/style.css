@@ -92,10 +92,10 @@ button{min-height:44px;cursor:pointer;border:0;border-radius:6px;padding:8px 16p
 @media(max-height:560px) and (max-width:440px){
   #hud.fall #fallbox{top:120px}
 }
-#controls span:first-child{display:none}
+:is(#controls,#resumeHint) span:first-child{display:none}
 @media(pointer:coarse){
-  #controls span:first-child{display:inline}
-  #controls span:last-child{display:none}
+  :is(#controls,#resumeHint) span:first-child{display:inline}
+  :is(#controls,#resumeHint) span:last-child{display:none}
 }
 #over .row{gap:8px}
 #over button{white-space:normal;overflow-wrap:anywhere}
@@ -231,7 +231,29 @@ html:not(:lang(ja)) #over h2{font-size:clamp(22px,4vw,40px)}
   #qualityDialog label{min-height:44px;margin:4px 0}
   #qualityDialog .row{margin-top:8px}
 }
-#set:not([hidden]) ~ #disc{display:none}
+/* 再開の案内はボタンの上に置き、背景と同じようにタップできるようにする。 */
+#pauseStatus{
+  position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:6vh;
+  width:max-content;max-width:92vw;text-align:center;font-size:20px;font-weight:700;line-height:1.4;
+  text-shadow:0 1px 3px #000,0 0 10px #000b
+}
+#resumeHint{display:block;margin-top:4px;font-size:16px;text-wrap:balance}
+@media(max-width:640px){
+  #pauseStatus{font-size:17px;margin-bottom:min(15vh,64vh - 310px);margin-bottom:min(15dvh,64dvh - 310px)}
+  #resumeHint{font-size:14px}
+  #hud.fall #pauseStatus{margin-bottom:16px}
+}
+@media(max-width:640px) and (min-height:561px){
+  #hud.fall #set{top:max(64%,400px)}
+}
+@media(max-height:560px){
+  #pauseStatus{font-size:16px;margin-bottom:5vh}
+  #resumeHint{font-size:14px}
+}
+@media(max-height:350px){
+  #hud.fall #set:not([hidden]) ~ #fallbox{top:72px}
+}
+#set:not([hidden]) ~ :is(#disc,#say,#guide){display:none}
 body:has(#set:not([hidden])) #view{cursor:pointer}
 #hud #set #quit{border:1px solid #ffffffad;background:#152c43f2}
 #hud #set #quit:hover{background:#254e75}
