@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem('ladder50.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ladder50.' + k, JSON.stringify(v)); } catch { /* 保存できない環境では記録を残さない */ } } };
   let calm = matchMedia('(prefers-reduced-motion: reduce)').matches; const touchy = matchMedia('(pointer: coarse)').matches;
-  let L = 100, flip = mem.get('flip3', true), lastTouch = touchy, quality = mem.get('quality', 'auto');
+  let L = 100, flip = mem.get('flip3', true), lastTouch = touchy;
   const custom = { mass: 60, foot: 70, wind: 0.65, gust: 0.8, grow: 2 }; let best = mem.get('best12', {});
 
   const over = () => ({ name: '自分の条件', foot: [custom.foot / 200, custom.foot / 240], wind: custom.wind, gust: custom.gust, ramp: 40, soft: .93, fade: .15, tau: 90, sense: .75, assist: .70, swell: 40, p: { mass: custom.mass, grow: custom.grow, push: 1, thin: 1 } }); // 上限はない。突風が少しずつ強くなって、難しくなる
@@ -13,17 +13,22 @@
 
   // ---- 描画 ----
   let ren, world, rig, react, fail = '';
+  function renderer(canvas) {
+    return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  }
   try {
     if (!self.THREE) throw new Error('three.js');
-    ren = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+    ren = renderer($('view'));
   } catch {
     fail = self.THREE ? 'webgl' : 'error';
     Home.fail(fail);
   }
   // 一部の WebView は浮動小数点の描画先を作れない。軽量表示と通常の色バッファを使う。
-  const hdr = ren?.capabilities.isWebGL2 && (ren.extensions.has('EXT_color_buffer_float') || ren.extensions.has('EXT_color_buffer_half_float'));
+  const hasHDR = r => r?.capabilities.isWebGL2 && (r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float'));
+  const hdr = hasHDR(ren);
   const bufferType = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
-  const lite = !hdr || quality === 'low' || quality === 'auto' && (touchy || (navigator.hardwareConcurrency || 8) <= 2); // スマートフォンは軽い描写、パソコンは細かい描写
+  const quality = setupQuality(mem, hdr, touchy, changeGraphics);
+  let lite = quality.lite, switching = false;
   let ratio = 1, scale = 1;
   const camN = fail ? null : new THREE.PerspectiveCamera(70, 1, .025, 1500), camF = fail ? null : new THREE.PerspectiveCamera(70, 1, 1.2, 40000), camI = fail ? null : new THREE.PerspectiveCamera(27, 1, .1, 200);
   function size() {
@@ -126,20 +131,23 @@
 
   // ---- 操作 ----
   const keys = new Set(), mouse = { x: 0, y: 0 }, touch = new Map(), VIEWS = [-21, -40, -76, 0]; let view = 0;
-  const cv = $('view');
+  let cv = $('view');
   // 端末やブラウザの機能(長押しメニュー、文字の選択、ダブルタップとピンチの拡大、引っぱって更新)を止める
   const stop = e => { if (e.cancelable && !$('sharing').contains(e.target)) e.preventDefault(); };
   for (const n of ['contextmenu', 'selectstart', 'dragstart', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(n, stop, { passive: false });
-  for (const n of ['touchstart', 'touchmove', 'touchend']) cv.addEventListener(n, stop, { passive: false });
+  function bindCanvas() {
+    for (const n of ['touchstart', 'touchmove', 'touchend']) cv.addEventListener(n, stop, { passive: false });
+    cv.addEventListener('pointerdown', e => { if (state !== 'play') return; const tc = e.pointerType !== 'mouse'; lastTouch = tc; if (falls()) { if (lk.id === null) lookStart(e, true); return; } if (tc) { touch.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); } });
+  }
+  bindCanvas();
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) stop(e); }, { passive: false });
   const REACH = 55; // 指をこの距離(px)動かすと力が1、その2倍で最大の2
   addEventListener('pointermove', e => { if (falls()) { if (e.pointerId === lk.id) lookMove(e); else if (lk.id === null && e.buttons) lookStart(e, false); return; } if (e.pointerType !== 'mouse') { const t = touch.get(e.pointerId); if (t) { t.x = (e.clientX - t.x0) / REACH; t.y = (e.clientY - t.y0) / REACH; } return; } // 円の中心は、触った場所から動かさない
     if (state !== 'play' || touch.size || e.target !== cv) return;
     lastTouch = false;
     const r = Math.min(innerWidth, innerHeight) * .40; let x = (e.clientX - innerWidth / 2) / r, y = (e.clientY - innerHeight / 2) / r; const d = Math.hypot(x, y), k = d < .05 ? 0 : 2 * Math.min(1, (d - .05) / .95) / d; mouse.x = x * k; mouse.y = y * k; });
-  cv.addEventListener('pointerdown', e => { if (state !== 'play') return; const tc = e.pointerType !== 'mouse'; lastTouch = tc; if (falls()) { if (lk.id === null) lookStart(e, true); return; } if (tc) { touch.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); } });
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { lookEnd(e, n === 'pointercancel'); touch.delete(e.pointerId); });
-  addEventListener('keydown', e => { if (state === 'title' || state === 'over' || (e.target instanceof HTMLButtonElement && /^(Space|Enter)$/.test(e.code))) return; const k = e.code; if (/^(Key[WASD]|Arrow|Space)/.test(k)) e.preventDefault(); if (e.repeat) return; if (falls() && (k === 'Space' || k === 'Enter')) { e.preventDefault(); if (performance.now() - lk.since > 450) skip(); return; } keys.add(k); if (k === 'KeyV') nextView(); if (falls() && /^Digit[1-4]$/.test(k)) { fv = +k[5] - 1; viewName(); } if (k === 'KeyP' || k === 'Escape') pause(state === 'play'); });
+  addEventListener('keydown', e => { if ($('qualityDialog').hasAttribute('open') || state === 'title' || state === 'over' || (e.target instanceof HTMLButtonElement && /^(Space|Enter)$/.test(e.code))) return; const k = e.code; if (/^(Key[WASD]|Arrow|Space)/.test(k)) e.preventDefault(); if (e.repeat) return; if (falls() && (k === 'Space' || k === 'Enter')) { e.preventDefault(); if (performance.now() - lk.since > 450) skip(); return; } keys.add(k); if (k === 'KeyV') nextView(); if (falls() && /^Digit[1-4]$/.test(k)) { fv = +k[5] - 1; viewName(); } if (k === 'KeyP' || k === 'Escape') pause(state === 'play'); });
   addEventListener('keyup', e => keys.delete(e.code));
   const dropAll = () => { keys.clear(); touch.clear(); mouse.x = mouse.y = 0; lk.id = null; };
   addEventListener('blur', dropAll);
@@ -174,9 +182,6 @@
   const showFlip = () => { $('bflip').textContent = tr(flip ? 'reverse' : 'direct'); }; $('bflip').hidden = !touchy && !navigator.maxTouchPoints;
   $('bflip').onclick = () => { flip = !flip; mem.set('flip3', flip); showFlip(); };
   calm = mem.get('shake', calm ? 'low' : 'std') === 'low'; const showShake = () => { $('bshake').textContent = tr(calm ? 'reduced' : 'standard'); }; $('bshake').onclick = () => { calm = !calm; mem.set('shake', calm ? 'low' : 'std'); showShake(); };
-  // 画質。景色を作り直す必要があるので、変えたら開き直す
-  const showQuality = () => { $('bqual').textContent = tr(quality); };
-  $('bqual').onclick = () => { mem.set('quality', { auto: 'high', high: 'low', low: 'auto' }[quality]); location.reload(); };
   // 落ちる間の視線は、別に選ぶ。0=自分の目
   let fv = 0; const seat = new THREE.Vector3(), seatAt = { on: false };
   const viewName = () => { $('bview').textContent = tr(falls() ? 'fall' + fv : 'view' + view); };
@@ -229,7 +234,7 @@
     else settings.removeAttribute('open');
     $('settingsButton').focus();
   };
-  function translateMenu() { showFlip(); showShake(); showQuality(); showSound(); viewName(); }
+  function translateMenu() { showFlip(); showShake(); showSound(); viewName(); }
   document.addEventListener('localechange', translateMenu);
   translateMenu();
 
@@ -356,6 +361,7 @@
   function frame(now) {
     if (Home.failed) return;
     requestAnimationFrame(frame);
+    if (switching) return;
     const real = Math.min(.1, (now - last) / 1000 || 0); last = now;
     if (newScale) { scale = newScale; newScale = 0; size(); } // 描いた後に大きさを変えると、1コマだけ画面が消えるため、描く前に変える
     const dt = state === 'pause' ? 0 : real; clock += dt; step = dt;
@@ -490,26 +496,41 @@
     if (state === 'play' && real > 0) { slow = slow * .97 + real * .03; seen2 += real; // 電池を節約する設定では1秒30コマに抑えられる。それは重いのではないので、下げない。下げても速くならなければ、そこでやめる
       if (slow > .039 && ratio > .75 && cuts < 3 && seen2 > 2.5 && sim.t > 2 && (sim.phase === 'hold' || sim.phase === 'topple' && sim.fallT < 9)) { if (gp && !gp.light) { gp.cut(); slow = .03; seen2 = 0; } /* パソコンは、まず重なりのかげの計算をやめる */ else if (cuts && slow > before * .92) cuts = 9; else { if (world.hi && falling) world.hi.slim(); before = slow; newScale = scale * .82; cuts++; seen2 = 0; } } }
   }
-  // パソコンだけの描画と、写真の空を読み込む。読み込めなければ、これまでの描き方で始める
-  const extra = lite || fail ? null : new Promise(ok => { const s = document.createElement('script'); s.src = 'js/scene/gfx.js'; s.onload = () => Gfx.load().then(ok, ok); s.onerror = ok; document.head.append(s); setTimeout(ok, 20000); });
-  // 重い同期処理の前に、進捗とホームの背景をブラウザに描画させる。
+  // 低画質で起動した端末では、高画質を決定した時点で初めて追加素材を取得する。
+  async function loadGraphics() {
+    if (self.Gfx?.on) return;
+    let timer;
+    const load = async () => {
+      if (!self.Gfx) await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'js/scene/gfx.js';
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.append(script);
+      });
+      await Gfx.load();
+      if (!Gfx.on) throw new Error('Graphics assets unavailable');
+    };
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Graphics timeout')), 20000);
+    });
+    try { await Promise.race([load(), timeout]); }
+    finally { clearTimeout(timer); }
+  }
+
+  // 重い同期処理の前に進捗を描画させる。
   const paint = () => new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));
-  async function init() {
-    Home.progress('models', 30);
-    let completed = 0;
-    await Promise.all([Models.ready, extra].map(async part => {
-      await part;
-      Home.progress('models', 30 + ++completed * 10);
-    }));
-    if (Home.failed || !self.BODYDATA) return Home.fail();
+  async function buildGraphics(ren, lite) {
     Home.progress('scene', 52);
     await paint();
     ren.outputColorSpace = THREE.SRGBColorSpace; ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = .82; ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap;
-    world = World.build(ren, lite);
+    const world = World.build(ren, lite);
     Home.progress('scene', 62);
     await paint();
-    rig = Rig.build(world.env, World.SUN, World.grain, lite); air = Air.build(rig.scene, lite ? 160 : 520); LadderSim.terrain = (x, z) => world.surf(x, z).y; LadderSim.canopy = world.canopy; LadderSim.water = (x, z) => world.surf(x, z).k === 'water'; react = Crash.build(world.scene, lite, rig.man.body3 && rig.man.body3.wig(), knock, v => rig.man.body3 && rig.man.body3.bald(v)); world.sun.shadow.autoUpdate = false; world.sun.shadow.needsUpdate = true;
-    size(); addEventListener('resize', () => { dropAll(); size(); }); last = performance.now();
+    const rig = Rig.build(world.env, World.SUN, World.grain, lite);
+    const air = Air.build(rig.scene, lite ? 160 : 520);
+    const react = Crash.build(world.scene, lite, rig.man.body3.wig(), knock, v => rig.man.body3.bald(v));
+    world.sun.shadow.autoUpdate = false; world.sun.shadow.needsUpdate = true;
     // 画像は未取得でも単色で描ける。遅い回線でもプレイを妨げない。
     const manager = THREE.DefaultLoadingManager;
     Home.progress('scene', 70);
@@ -523,9 +544,73 @@
     Home.progress('scene', 90);
     await paint();
     world.patch(0, 3);
+    return { ren, lite, world, rig, air, react };
+  }
+
+  function installGraphics(graphics) {
+    ({ ren, lite, world, rig, air, react } = graphics);
+    LadderSim.terrain = (x, z) => world.surf(x, z).y;
+    LadderSim.canopy = world.canopy;
+    LadderSim.water = (x, z) => world.surf(x, z).k === 'water';
+    blur = post = gp = gBg = gBuf = stage = null;
+    cold = true;
+    warmed = placed.on = false;
+    scale = 1;
+    cuts = before = seen2 = slow = newScale = landT = 0;
+    size();
     last = performance.now();
+  }
+
+  function release(renderer, high) {
+    // 空のテクスチャは高画質に戻すとき再利用する。古い描画先への参照だけ外す。
+    if (high) self.Gfx?.U.uSky.value?.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+
+  // 古い画面は新しい景色が準備できるまで残す。物理、記録、音、一時停止はそのまま。
+  async function changeGraphics(nextLite) {
+    switching = true;
+    let next;
+    try {
+      await paint();
+      if (!nextLite) await loadGraphics();
+      const canvas = cv.cloneNode(false);
+      next = renderer(canvas);
+      if (hdr && !hasHDR(next)) throw new Error('Graphics context unavailable');
+      const graphics = await buildGraphics(next, nextLite);
+      if (next.getContext().isContextLost()) throw new Error('Graphics context lost');
+      const old = ren, oldHigh = !lite;
+      cv.replaceWith(canvas);
+      cv = canvas;
+      bindCanvas();
+      installGraphics(graphics);
+      next = null;
+      release(old, oldHigh);
+    } finally {
+      switching = false;
+      if (next) release(next, !nextLite);
+    }
+    await paint();
+  }
+
+  async function init() {
+    Home.progress('models', 30);
+    const extra = lite ? null : loadGraphics().catch(() => {
+      quality.fallback();
+      lite = quality.lite;
+    });
+    let completed = 0;
+    await Promise.all([Models.ready, extra].map(async part => {
+      await part;
+      Home.progress('models', 30 + ++completed * 10);
+    }));
+    if (Home.failed || !self.BODYDATA) return Home.fail();
+    installGraphics(await buildGraphics(ren, lite));
+    addEventListener('resize', () => { dropAll(); size(); });
     requestAnimationFrame(frame);
-    self.__game = { world, ren, react, crash, cam: camN, eyeS, get snd() { return snd; }, get sim() { return sim; }, get state() { return state; }, get stage() { return stage; }, finish, rig, view: i => { view = i - 1; nextView(); } }; // 動作確認用
+    self.__game = { get world() { return world; }, get ren() { return ren; }, get react() { return react; }, get rig() { return rig; },
+      crash, cam: camN, eyeS, get snd() { return snd; }, get sim() { return sim; }, get state() { return state; }, get stage() { return stage; }, finish, view: i => { view = i - 1; nextView(); } }; // 動作確認用
   }
   if (!fail && !Home.failed) init().catch(error => {
     console.error(error);

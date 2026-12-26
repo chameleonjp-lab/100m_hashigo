@@ -25,8 +25,6 @@
             float fk=i==0?.22:i==1?.38:i==2?.7:.8;diffuseColor.rgb*=1.+ff*n*fk;
             diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.72),ff*fk*smoothstep(.18,.42,n)*.6);
             fg+=ff*fk*vec2(gn(pg+vec3(.4,0.,0.))-.5-n,gn(pg+vec3(0.,0.,.4))-.5-n);}`;
-  // 撮影した素材。読み込めるまでは FINE の計算模様で代わりをする
-  const PH = { uPh: { value: 0 } }; for (const k of ['tG', 'tGn', 'tD', 'tDn', 'tP', 'tPn', 'tW', 'tV']) PH[k] = { value: null }; for (const k of 'GDPWV') PH['m' + k] = { value: new T.Vector3(1, 1, 1) };
   // 写真はすべて実寸で貼る: 芝2.5m、土2.2m、舗装4m、上空から撮った芝15m、上空から撮った舗装30m
   const PHOTO_HEAD = `uniform float uPh;uniform sampler2D tG,tGn,tD,tDn,tP,tPn,tW,tV;uniform vec3 mG,mD,mP,mW,mV;
     float lum(vec3 c){return dot(c,vec3(.3,.55,.15));}
@@ -56,7 +54,7 @@
           vec3 c=diffuseColor.rgb*(1.+s);c=mix(c,c*vec3(.62,.86,.72),cl*.7);c=mix(c,c*vec3(1.32,1.10,.95),dry*.45);
           float mow=sin(w.x*.714+sin(w.y*.013)*2.);c*=1.+.055*clamp(mow*3.,-1.,1.)*step(-165.,w.y);diffuseColor.rgb=mix(diffuseColor.rgb,c,g);}}`;
   // 素材に細かい凹凸と色むらを足す
-  function grain(mat, { scale = 100, amp = 0.3, tint = 0.15, flow = 0, fine = 0 }) {
+  function grain(mat, { scale = 100, amp = 0.3, tint = 0.15, flow = 0, fine = 0, PH }) {
     mat.onBeforeCompile = s => {
       if (fine) Object.assign(s.uniforms, PH);
       s.uniforms.uT = grain.time;
@@ -78,7 +76,7 @@
   }
   grain.time = { value: 0 };
 
-  function photos(lite) { // 8枚そろったら切り替える。平均の色も測っておき、地面の絵の色合いに合わせる
+  function photos(lite, PH) { // 8枚そろったら切り替える。平均の色も測っておき、地面の絵の色合いに合わせる
     const L = new T.TextureLoader(), one = (k, f, srgb) => new Promise((ok, no) => L.load(f, t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; PH[k].value = t;
       if (srgb) { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, 32, 32); const d = g.getImageData(0, 0, 32, 32).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) m[j] += (d[i + j] / 255) ** 2.2 / 1024; PH['m' + k[1]].value.set(...m); } ok(); }, undefined, no));
     return Promise.all([one('tG', lite ? 'assets/textures/ground/turf_d.jpg' : 'assets/textures/ground/hi_turf2.jpg', 1), one('tGn', 'assets/textures/ground/turf_n.jpg'), one('tD', 'assets/textures/ground/dirt_d.jpg', 1), one('tDn', 'assets/textures/ground/dirt_n.jpg'), one('tP', lite ? 'assets/textures/ground/pave_d.jpg' : 'assets/textures/ground/hi_pave2.jpg', 1), one('tPn', 'assets/textures/ground/pave_n.jpg'), one('tW', 'assets/textures/ground/wide_grass.jpg', 1), one('tV', 'assets/textures/ground/wide_pave.jpg', 1)]).then(() => { PH.uPh.value = 1; return true; }, () => false);
@@ -189,6 +187,9 @@
   }
 
   function build(renderer, lite) {
+    seed = 7; // 画質を切り替えても同じ配置で作り直す
+    // 撮影した素材。読み込めるまでは FINE の計算模様で代わりをする
+    const PH = { uPh: { value: 0 } }; for (const k of ['tG', 'tGn', 'tD', 'tDn', 'tP', 'tPn', 'tW', 'tV']) PH[k] = { value: null }; for (const k of 'GDPWV') PH['m' + k] = { value: new T.Vector3(1, 1, 1) };
     const G = !lite && root.Gfx && root.Gfx.on ? root.Gfx : null; // パソコンだけの描画(gfx.js)。読み込めないときは、これまでの描き方にする
     const sc = new T.Scene(); if (!G) sc.fog = new T.FogExp2(FOG, 0.00030);
     const dome = G ? G.sky(SUN) : sky(); sc.add(dome);
@@ -221,7 +222,7 @@
 
     if (G) { let q = 19; const r = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let z = -1160; z < -335; z += 38) { const k = r(); blocks.push({ x: 279, z, w: 47, d: 33, c: k < .6 ? '#71854a' : k < .85 ? '#7c7e7e' : '#a58d62' }); if (k < .6) for (let i = 0; i < 9; i++) treeP.push([281 + 43 * r(), z + 1.5 + 30 * r(), 3 + 4 * r(), 0, 0]); } } // 大通りのわきの空き地: 緑地と駐車場
     // 地面
-    const gm = tex => grain(new T.MeshStandardMaterial({ map: tex, roughness: 1, envMapIntensity: .5 }), { scale: 2.6, amp: .28, tint: .16, fine: G ? 2 : 1 });
+    const gm = tex => grain(new T.MeshStandardMaterial({ map: tex, roughness: 1, envMapIntensity: .5 }), { scale: 2.6, amp: .28, tint: .16, PH, fine: G ? 2 : 1 });
     const far = new T.Mesh(new T.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), gm(paintGround(lite ? 2048 : 4096, 2400, 0, 0, { blocks, main, yard: G && walls }, G ? '#6f7275' : undefined))); far.receiveShadow = true;
     const NG = 344, NZ = -4, nt = paintGround(lite ? 3072 : 4096, NG, 0, NZ, { blocks, main });
     const map = document.createElement('canvas'); map.width = map.height = 688; const mg = map.getContext('2d', { willReadFrequently: true }); mg.drawImage(nt.image, 0, 0, 688, 688); const px = mg.getImageData(0, 0, 688, 688).data;
@@ -229,7 +230,7 @@
     const near = new T.Mesh(new T.PlaneGeometry(NG, NG).rotateX(-Math.PI / 2), gm(nt)); near.geometry.translate(0, .02, NZ); near.receiveShadow = true; far.position.y = -.07;
     const out = new T.Mesh(new T.RingGeometry(1150, 26000, 64).rotateX(-Math.PI / 2), G ? G.land(NOISE) : grain(new T.MeshStandardMaterial({ color: 0x7d8478, roughness: 1 }), { scale: .05, amp: 0, tint: .5 })); out.position.y = -1.5;
     sc.add(far, near, out);
-    const lm = c => grain(new T.MeshStandardMaterial({ color: c, roughness: 1, side: T.DoubleSide, envMapIntensity: .5 }), { scale: 2.6, amp: .28, tint: .16, fine: 1 }), grass = lm(0x687c43), road = lm(0x7b7c7a);
+    const lm = c => grain(new T.MeshStandardMaterial({ color: c, roughness: 1, side: T.DoubleSide, envMapIntensity: .5 }), { scale: 2.6, amp: .28, tint: .16, PH, fine: 1 }), grass = lm(0x687c43), road = lm(0x7b7c7a);
     const lev = [[17, 0], [5, 5], [-5, 5], [-17, 0]], lz = x => riverZ(x) - RIVER - 38, l2 = () => LEVEE;
     sc.add(strip(lz, -1200, 1200, 20, lev, grass), strip(l2, -1200, 1200, 100, lev, grass), strip(lz, -1200, 1200, 20, [[3.0, 5.06], [-3.0, 5.06]], road), strip(l2, -1200, 1200, 100, [[3.0, 5.06], [-3.0, 5.06]], road));
     // 川。流れる波、深さで変わる色、風で荒れた所となめらかな所、岸ぎわの濁りを計算する
@@ -371,7 +372,7 @@
     const splash = root.Splash.build(sc, { lite, SUN, WATER, hit: hitU }), hid = [];
     const A = V(), B = V(), o = new T.Object3D(), deep = new T.Color(.010, .070, .068); let sunk = false;
     return {
-      scene: sc, sun, env, SUN, gfx: G, treesEye(p) { if (gt) gt.eye(p); }, patch, photos: () => photos(lite), treesNear, get hi() { return hi; }, surf, canopy, dent: c => prop.dent(c), WATER,
+      scene: sc, sun, env, SUN, gfx: G, treesEye(p) { if (gt) gt.eye(p); }, patch, photos: () => photos(lite, PH), treesNear, get hi() { return hi; }, surf, canopy, dent: c => prop.dent(c), WATER,
       under(v) { if (v === sunk) return; sunk = v; dome.visible = !v; sc.background = v ? deep : null; splash.under(v); }, deep, splash, get sunk() { return sunk; },
       // 水の中を描く間だけ、水の上の物を隠す(自分の体とカツラは残す)
       dive(...keep) { for (const o of sc.children) if (o.visible && !o.isLight && o !== splash.sea && !keep.includes(o)) { o.visible = false; hid.push(o); } }, rise() { for (const o of hid) o.visible = true; hid.length = 0; },

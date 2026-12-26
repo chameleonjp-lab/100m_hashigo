@@ -32,7 +32,7 @@
     return { c, h };
   }
 
-  function build() {
+  function build(lite) {
     const J = {};
     const joint = n => { J[n] = { p: V() }; };
     const sp = ['骨盤', '腰椎下', '腰椎上', '胸椎下', '胸椎上', '首のつけ根', '首', '頭のつけ根', '頭のてっぺん', 'あご'];
@@ -43,7 +43,7 @@
       for (const n of NAMES) for (const j of (n === '親指' ? TJ : FJ)) joint(s + n + j);
     }
     const G = new T.Group(), M = new T.Matrix4(), D = V();
-    const hand = [new Hand(1), new Hand(2.3)], st = [{}, {}], body3 = root.Body.build();
+    const hand = [new Hand(1), new Hand(2.3)], st = [{}, {}], body3 = root.Body.build(lite);
     G.add(body3.group);
     const set = (n, x, y, z) => J[n].p.set(x, y, z);
 

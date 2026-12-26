@@ -46,12 +46,12 @@
     put(new T.TorusGeometry(.0372, .0028, 10, 48).rotateX(Math.PI / 2), dk, .016);
     const bub = put(new T.SphereGeometry(.0088, 20, 12).scale(1, .4, 1), new T.MeshStandardMaterial({ color: 0xf6ffd2, roughness: .05, metalness: 0, transparent: true, opacity: .92, envMapIntensity: 2 }), .0178); const bp = { x: 0, z: 0 };
 
-    const man = root.Bones.build(env); all.add(man.group); const mq = new T.Quaternion(), mv = V();
+    const man = root.Bones.build(lite); all.add(man.group); const mq = new T.Quaternion(), mv = V();
     const skA = new T.Vector3(), skB = new T.Vector3(), skC = new T.Vector3(), hM = new T.Matrix4(), hQ = new T.Quaternion(), hU = V(), hF = V(), hN = V(), grips = [0, 1].map(() => ({ m: new T.Matrix4(), open: 0, h: null, tilt: .15, yaw: 0 })), gp = V(), gq = new T.Quaternion(), ge = new T.Euler(), one = V(1, 1, 1);
 
     // 風で動くリボン
     const RB = 15, rp = Array.from({ length: RB }, (_, i) => ({ p: V(-HALF - .012, L - .02 - i * .001, -.02 - i * .024), q: V(-HALF - .012, L - .02, -.02 - i * .024) })), rG = new T.BufferGeometry(), rA = new Float32Array(RB * 6), rI = []; for (let i = 0; i < RB - 1; i++) rI.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); rG.setAttribute('position', new T.BufferAttribute(rA, 3)); rG.setIndex(rI);
-    const G = root.Gfx && root.Gfx.on ? root.Gfx : null, rib = new T.Mesh(rG, G ? G.cloth(rG, RB) : new T.MeshStandardMaterial({ color: 0x1d6fe0, side: T.DoubleSide, roughness: .6 })); rib.castShadow = true; rib.frustumCulled = false; all.add(rib);
+    const G = !lite && root.Gfx && root.Gfx.on ? root.Gfx : null, rib = new T.Mesh(rG, G ? G.cloth(rG, RB) : new T.MeshStandardMaterial({ color: 0x1d6fe0, side: T.DoubleSide, roughness: .6 })); rib.castShadow = true; rib.frustumCulled = false; all.add(rib);
 
     const def = { u: [new Float64Array(11), new Float64Array(11)] };
     const bend = (a, y) => { const u = def.u[a], n = u.length - 1, f = clamp(y / L, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), t = f - i, p1 = u[i], p2 = u[i + 1], p0 = i ? u[i - 1] : p1 - (u[1] - u[0]) * .6, p3 = i < n - 1 ? u[i + 2] : 2 * p2 - p1; return p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))); };

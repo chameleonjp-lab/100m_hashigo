@@ -45,7 +45,7 @@
     <div id="prefs">
       <button id="bflip"></button>
       <button id="bshake"></button>
-      <button id="bqual"></button>
+      <button id="bqual" aria-haspopup="dialog" aria-controls="qualityDialog"><span data-text="quality">画質</span> <b id="qualityValue"></b></button>
     </div>
     <button id="quit" data-text="back">ホームに戻る</button>
   </div>
@@ -88,6 +88,22 @@
 <dialog id="settings" aria-labelledby="settingsTitle">
   <header><h2 data-text="settings" id="settingsTitle">設定</h2><button id="closeSettings" data-label="close" aria-label="閉じる">×</button></header>
   <button id="homeSound"></button>
+</dialog>
+
+<dialog id="qualityDialog" aria-labelledby="qualityTitle" aria-describedby="qualityCurrent">
+  <h2 id="qualityTitle" data-text="quality">画質</h2>
+  <p id="qualityCurrent"><span data-text="currentQuality">現在の画質</span> <b id="qualityNow"></b></p>
+  <div role="radiogroup" aria-labelledby="qualityTitle">
+    <label><input type="radio" name="quality" value="auto"><span data-text="auto">自動</span><small id="autoValue"></small></label>
+    <label><input type="radio" name="quality" value="high"><span data-text="high">高画質</span></label>
+    <label><input type="radio" name="quality" value="low"><span data-text="low">低画質</span></label>
+  </div>
+  <p id="qualityLimit" data-text="qualityLimit" hidden>この端末では高画質を利用できません。</p>
+  <p id="qualityStatus" role="status"></p>
+  <div class="row">
+    <button id="cancelQuality" data-text="cancel">キャンセル</button>
+    <button id="applyQuality" class="go" data-text="apply">決定</button>
+  </div>
 </dialog>
 
 <section id="over" hidden>
@@ -149,6 +165,7 @@
 <script defer src="js/scene/rig.js"></script>
 <script defer src="js/scene/stage.js"></script>
 <script defer src="js/share.js"></script>
+<script defer src="js/quality.js"></script>
 <script defer src="js/main.js"></script>
 </body>
 </html>

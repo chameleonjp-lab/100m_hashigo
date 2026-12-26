@@ -105,14 +105,14 @@ button{min-height:44px;cursor:pointer;border:0;border-radius:6px;padding:8px 16p
 .xpost{background:#050505;color:white;border:1px solid #ffffff66}
 .xpost:hover{background:#252525}
 #share:disabled,#options:disabled{opacity:.6;cursor:wait}
-#settings:not([open]),#sharing:not([open]){display:none}
-#settings,#sharing{
+#settings:not([open]),#qualityDialog:not([open]),#sharing:not([open]){display:none}
+#settings,#qualityDialog,#sharing{
   position:fixed;inset:0;margin:auto;z-index:1;width:min(456px,94vw);height:fit-content;
   max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;
   border:0;border-radius:14px;background:#201619;color:white;padding:12px 20px 20px;
   box-shadow:0 12px 64px #0008;font-size:15px;line-height:1.55
 }
-#settings::backdrop,#sharing::backdrop{background:#080005b8}
+#settings::backdrop,#qualityDialog::backdrop,#sharing::backdrop{background:#080005b8}
 #settings header,#sharing header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 #settingsTitle,#shareTitle{font-size:21px;margin:0}
 #closeSettings,#closeShare{background:transparent;font-size:28px;padding:0;width:44px;margin-right:-10px}
@@ -202,7 +202,36 @@ html:not(:lang(ja)) #over h2{font-size:clamp(22px,4vw,40px)}
 #settings header{margin-bottom:0}
 #settings>button,#settings #prefs button{background:#ffffff18;color:white;font-size:16px;min-height:48px}
 #settings>button:hover,#settings #prefs button:hover{background:#ffffff30}
-#bqual::after{content:" ↻"}
+#bqual{display:flex;align-items:center;justify-content:center;gap:.5em}
+/* 日本語・中国語は値そのものに「画質」を含む。 */
+#bqual:lang(ja)>span,#bqual:lang(zh)>span{display:none}
+#bqual::after{content:"";width:.45em;height:.45em;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);flex:none}
+#qualityValue,#qualityNow{color:#ffce80}
+#qualityDialog[open]{width:min(370px,94vw);padding:18px 20px 20px;background:#112334;z-index:2;overflow-wrap:anywhere}
+#qualityTitle{font-size:21px;margin:0}
+#qualityCurrent{display:flex;justify-content:space-between;gap:8px;margin:4px 0 15px}
+#qualityDialog label{
+  display:flex;align-items:center;gap:12px;min-height:48px;margin:8px 0;padding:7px 14px;
+  background:#ffffff12;border:1px solid transparent;border-radius:7px;font-size:16px;font-weight:700;cursor:pointer
+}
+#qualityDialog input{accent-color:var(--or);flex:none;width:18px;height:18px;margin:0;cursor:inherit}
+#qualityDialog small{margin-left:auto;color:#deebf5;font-size:14px}
+#qualityDialog label:has(:checked){background:#ffad5217;border-color:#ffb664}
+#qualityDialog label:has(:disabled){opacity:.52;cursor:default}
+#qualityDialog .row{display:grid;grid-template-columns:1fr 1fr;margin-top:18px}
+#qualityDialog button{font-size:16px;padding:10px 6px;min-height:46px}
+#cancelQuality{background:#ffffff20}
+#qualityDialog button:disabled{opacity:.6;cursor:wait}
+#qualityLimit,#qualityStatus{margin:10px 0 0;color:#ffdda8;font-size:14px}
+#qualityStatus:empty{display:none}
+@media(max-height:410px){
+  #qualityDialog[open]{padding:8px 14px 12px;max-height:98vh;max-height:98dvh}
+  #qualityTitle{font-size:18px}
+  #qualityCurrent{margin:0 0 4px}
+  #qualityDialog label{min-height:44px;margin:4px 0}
+  #qualityDialog .row{margin-top:8px}
+}
+#set:not([hidden]) ~ #disc{display:none}
 #hud #set #quit{border:1px solid #ffffffad;background:#152c43f2}
 #hud #set #quit:hover{background:#254e75}
 @media(max-width:440px){

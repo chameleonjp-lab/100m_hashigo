@@ -22,7 +22,7 @@
   }
 
   let BD; // 形のデータ。models.js が読み込んでから使う
-  function build() {
+  function build(lite) {
     BD = root.BODYDATA;
     const N = BD.seg.length, bones = [], inv = [], R = {}, G = new T.Group(), id = {};
     const X = V(), Y = V(), Z = V(), M = new T.Matrix4(), S = new T.Matrix4(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), P = V();
@@ -55,7 +55,7 @@
       for (const s of [-1, 1]) { const pt = [], RW = 10, CL = 5; for (let r = 0; r < RW; r++) { const f = r / (RW - 1), y = K[1] - .012 - f * (.178 + s * .008), w = .011 + .025 * Math.min(1, f * 1.5); for (let c = 0; c < CL; c++) { const u = c / (CL - 1) * 2 - 1; pt.push([K[0] + s * (.008 + f * .052) + u * w, y - u * s * .020 * f, Math.min(K[2] + .004, fz(y) - .016) - .004 * Math.cos(u * 1.5) - (s > 0 ? .004 : 0)]); } }
         addCloth('sp2', tailM, { rows: RW, cols: CL, rest: pt, pin: 1, wrap: false, stiff: 1.4, drag: 1.3, uv: (r, c) => [c, 1 - r], collide: (P, i) => { const z = fz(P[i + 1] + a0[1]) - .013 - a0[2]; if (Math.abs(P[i]) < .17 && P[i + 2] > z) P[i + 2] = z; } }); } }
     // 髪: 頭を包む動かない部分と、その下から垂れる2枚の布。頭・首・肩に当たったら外へ押し出す
-    const hairM = new T.MeshStandardMaterial({ color: 0x2a1f1a, roughness: .46, envMapIntensity: .9, side: T.DoubleSide, alphaTest: .5 }); tex('uni_hair.jpg', hairM, 'map', 1); tex('uni_hair_a.png', hairM, 'alphaMap'); const GX = root.Gfx && root.Gfx.on ? root.Gfx : null; if (GX) GX.hair(hairM); // パソコンでは毛すじを描く
+    const hairM = new T.MeshStandardMaterial({ color: 0x2a1f1a, roughness: .46, envMapIntensity: .9, side: T.DoubleSide, alphaTest: .5 }); tex('uni_hair.jpg', hairM, 'map', 1); tex('uni_hair_a.png', hairM, 'alphaMap'); const GX = !lite && root.Gfx && root.Gfx.on ? root.Gfx : null; if (GX) GX.hair(hairM); // パソコンでは毛すじを描く
     const HC = { n: V(), b: V(), l: V(), r: V() }, hc = V(0, 1.675, -.012).sub(V(...BD.rest.head[0]));
     (BD.hair || []).forEach((h, i) => { const pt = []; for (let k = 0; k < h.p.length; k += 3) pt.push(h.p.slice(k, k + 3)); if (h.top) { const n = h.cols - 1; addCloth('head', hairM, { rows: h.rows, cols: n, rest: pt.filter((_, k) => k % h.cols < n), pin: h.rows, wrap: true, uv: (r, c) => [Math.abs(1 - 2 * c), 1 - r * h.v[Math.round(c * n)]] }).fix = true; return; } const o = i ? .010 : .004;
       const e = addCloth('head', hairM, { rows: h.rows, cols: h.cols, rest: pt, pin: 2, wrap: false, stiff: 1.8, drag: .75, uv: (r, c) => [c, 1 - r], collide: (P, k) => {
