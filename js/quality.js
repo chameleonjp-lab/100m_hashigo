@@ -71,3 +71,27 @@ function setupQuality(mem, hdr, touchy, changeGraphics) {
     fallback() { autoLow = true; mode = 'auto'; display(); }
   };
 }
+
+// スマホで600m以上から落ちたときだけ、落下中の描画速度を測る。
+// 設定や次のプレイには残さず、着地前は元の描画に戻す。
+function monitorPhoneFall(device, height) {
+  const phone = device.userAgentData?.mobile ?? /iPhone|iPod|Android.*Mobile/i.test(device.userAgent);
+  // 物理計算で毎ミリ秒0.002mずつ加算する際の丸め誤差を除く。
+  if (!phone || height < 600 - 1e-6) return null;
+
+  let seconds = 0, frames = 0, simplified = false, nearGround = false;
+  return (remaining, dt) => {
+    if (remaining <= 200) nearGround = true;
+    if (nearGround) return false;
+    if (!simplified && dt > 0) {
+      seconds += dt;
+      frames++;
+      // 省電力の30fpsや一瞬の遅れを除外。切替後に速度が回復しても点滅させない。
+      if (seconds >= .8) {
+        simplified = frames / seconds < 25 - 1e-6;
+        seconds = frames = 0;
+      }
+    }
+    return simplified;
+  };
+}
