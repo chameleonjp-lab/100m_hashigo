@@ -317,17 +317,25 @@
     sticks();
   }
   $('bpause').onclick = () => pause(state === 'play');
-  let stage = null; const miniAt = { k: '', t: 0 };
+  let stage = null, stopFanfare; const miniAt = { k: '', t: 0 };
   function finish() {
     if (state === 'over') return; state = 'over'; const now = { h: sim.p.L, t: sim.t }, old = best[mode], rec = !old || now.h > old.h; if (rec) { best[mode] = now; mem.set('best12', best); }
     $('hud').hidden = true; dropAll(); sticks(); $('over').hidden = false; $('over').scrollTop = 0; $('ot').textContent = tr(rec ? (old ? 'newRecord' : 'first') : 'result');
-    $('oh').children[1].textContent = now.h.toFixed(1); $('os').children[1].textContent = now.t.toFixed(1); $('oh').classList.toggle('long', now.h >= 1000);
+    const score = now.h.toFixed(1);
+    $('oh').children[1].textContent = score; $('os').children[1].textContent = now.t.toFixed(1); $('oh').classList.toggle('long', Number(score) >= 1000);
     $('ob').textContent = old ? `${tr(rec ? 'previous' : 'best')} ${old.h.toFixed(1)}m　${old.t.toFixed(1)}${tr('second')}` : '';
     stage ||= Stage.build(world.env, rig.man, lite); rig.man.body3 && rig.man.body3.bald(false); stage.enter();
     ResultShare.prepare((w, h) => stage.draw(ren, 0, calm, w, h));
     stage.draw(ren, 0, calm); $('black').style.transition = 'opacity 1.1s'; $('black').style.opacity = 0; $('again').focus({ preventScroll: true });
+    if (soundOn && snd) stopFanfare = snd.fanfare(Number(score));
   }
-  function offStage() { ResultShare.reset(); if (stage) stage.leave(); $('black').style.transition = ''; }
+  function offStage() {
+    stopFanfare?.();
+    stopFanfare = null;
+    ResultShare.reset();
+    if (stage) stage.leave();
+    $('black').style.transition = '';
+  }
   $('start').onclick = () => { if (state === 'title') start('custom'); };
   $('again').onclick = () => { if (state === 'over') start(mode); };
   // 中断したプレイは finish を通さず、最高記録を変更しない。

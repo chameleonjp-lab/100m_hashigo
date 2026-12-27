@@ -26,8 +26,12 @@
     let cur = null, last = -1, sg = 0;
     const hush = (t = ac.currentTime) => { if (!cur) return; cur.g.gain.cancelScheduledValues(t); cur.g.gain.setTargetAtTime(0, t, .012); cur.s.stop(t + .08); cur = null; };
     const say = (b, t, vol, rate, off = 0, len = b.duration) => { hush(t); const s = ac.createBufferSource(), g = G(0), d = len / rate; s.buffer = b; s.playbackRate.value = rate; s.connect(g).connect(body); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.setValueAtTime(vol, t + d - .035); g.gain.linearRampToValueAtTime(0, t + d); s.start(t, off); s.stop(t + d + .02); const me = cur = { s, g }; s.onended = () => { if (cur === me) cur = null; }; return d; };
-    let on = true;
+    let fanfare;
     return {
+      fanfare(height) {
+        fanfare ||= root.Fanfare.build(ac, out, unpack, white);
+        return fanfare(height);
+      },
       tick(v, live, side = 0, t = ac.currentTime) { // v: 空気に対する速さ m/s
         const a = live ? Math.min(1.25, (v / 35) ** 2.57 + .05 * Math.min(1, v / 5)) : 0; sum.gain.setTargetAtTime(a * .58, t, live ? .07 : .012);
         for (const [i, e] of ears.entries()) { e.mid.frequency.setTargetAtTime(260 + v * 13, t, .1); e.hi.frequency.setTargetAtTime(1500 + v * 62, t, .1); e.gh.gain.setTargetAtTime(.10 + .30 * clamp(v / 35, 0, 1.2), t, .1); e.gl.gain.setTargetAtTime(1.5 * (1 + (i ? 1 : -1) * side * .3), t, .1); }
