@@ -5,9 +5,7 @@
   const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem('ladder50.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ladder50.' + k, JSON.stringify(v)); } catch { /* 保存できない環境では記録を残さない */ } } };
   let calm = matchMedia('(prefers-reduced-motion: reduce)').matches; const touchy = matchMedia('(pointer: coarse)').matches;
   let L = 100, flip = mem.get('flip3', true), lastTouch = touchy;
-  const custom = { mass: 60, foot: 70, wind: 0.65, gust: 0.8, grow: 2 }; let best = mem.get('best12', {});
-
-  const over = () => ({ name: '自分の条件', foot: [custom.foot / 200, custom.foot / 240], wind: custom.wind, gust: custom.gust, ramp: 40, soft: .93, fade: .15, tau: 90, sense: .75, assist: .70, swell: 40, p: { mass: custom.mass, grow: custom.grow, push: 1, thin: 1 } }); // 上限はない。突風が少しずつ強くなって、難しくなる
+  let best = mem.get('best12', {});
   let state = 'title', mode = 'custom', sim = demo();
   function demo() { return new LadderSim('easy', { wind: .25, gust: .3, p: { grow: 0 } }, 4); }
 
@@ -299,7 +297,7 @@
   function start(m) {
     $('quit').before($('prefs'));
     $('hud').classList.remove('bare', 'fall', 'landed');
-    offStage(); mode = m; sound(); sim = new LadderSim(m === 'custom' ? 'std' : m, m === 'custom' ? over() : {}); state = 'play'; told = {}; blackT = 0; ballAt = sim.ball; dropAll(); if (view === 3) { view = -1; nextView(); }
+    offStage(); mode = m; sound(); sim = new LadderSim(m); state = 'play'; told = {}; blackT = 0; ballAt = sim.ball; dropAll(); if (view === 3) { view = -1; nextView(); }
     $('title').hidden = $('over').hidden = true; $('hud').hidden = false; $('set').hidden = true; $('black').style.opacity = 0; $('best').textContent = best[m] ? `${tr("best")} ${best[m].h.toFixed(1)}m` : ''; $('bpause').textContent = tr('pause'); document.activeElement?.blur();
     say(tr('balance'), 5);
     countPlay();
@@ -545,7 +543,10 @@
     // 画面の表示
     soundTick(T, danger);
     if (state === 'play' || state === 'pause') {
-      $('time').firstChild.data = L.toFixed(1); $('hg').textContent = sim.t.toFixed(1); $('ws').textContent = wind.toFixed(1); $('arrow').setAttribute('transform', `rotate(${(sim.dir * 57.2958 + 90).toFixed(0)}) scale(${clamp(.6 + wind * .35, .6, 1.2).toFixed(2)})`); disc(danger); $('hud').classList.toggle('fall', falling); $('hud').classList.toggle('landed', ph === 'down' && blackT > .5); $('hud').classList.toggle('bare', state === 'play' && falling && !lite && sim.fallT > 3); if (falling) { const d = Math.max(0, ph === 'down' ? 0 : bodyY - LadderSim.ground(land[0], land[1])); $('fh').textContent = d.toFixed(d < 10 ? 1 : 0); $('fn').hidden = ph === 'down'; $('fallbox').classList.toggle('red', ph !== 'down' && (calm || T % .5 < .25)); $('fv').textContent = Math.round(sim.speed() * 3.6); } guide(); sticks();
+      const height = L.toFixed(1);
+      $('time').firstChild.data = height;
+      $('time').classList.toggle('long', height.length >= 6);
+      $('hg').textContent = sim.t.toFixed(1); $('ws').textContent = wind.toFixed(1); $('arrow').setAttribute('transform', `rotate(${(sim.dir * 57.2958 + 90).toFixed(0)}) scale(${clamp(.6 + wind * .35, .6, 1.2).toFixed(2)})`); disc(danger); $('hud').classList.toggle('fall', falling); $('hud').classList.toggle('landed', ph === 'down' && blackT > .5); $('hud').classList.toggle('bare', state === 'play' && falling && !lite && sim.fallT > 3); if (falling) { const d = Math.max(0, ph === 'down' ? 0 : bodyY - LadderSim.ground(land[0], land[1])); $('fh').textContent = d.toFixed(d < 10 ? 1 : 0); $('fn').hidden = ph === 'down'; $('fallbox').classList.toggle('red', ph !== 'down' && (calm || T % .5 < .25)); $('fv').textContent = Math.round(sim.speed() * 3.6); } guide(); sticks();
       $('dark').style.opacity = falling ? .25 : clamp((danger - .55) * .7, 0, .6);
       if (sayT > 0 && dt) { sayT -= dt; if (sayT <= 0) $('say').style.opacity = 0; }
       if (state === 'play' && !falling) { const one = (k, c, m) => { if (c && !told[k]) { told[k] = 1; say(m); } }; if (sim.t >= 30 && !told.g) { told.g = 1; say(tr('solo')); } const hm = Math.floor(L / 50) * 50; if (hm >= 150) one('h' + hm, true, hm + 'm'); if (best[mode]) one('rec', L > best[mode].h, tr('newRecord')); }

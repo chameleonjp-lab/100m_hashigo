@@ -18,9 +18,11 @@ for (const engine of [chromium, webkit]) {
         $('title').hidden = true;
         $('hud').hidden = $('set').hidden = false;
         $('bflip').hidden = !touch;
+        $('time').firstChild.data = '1088.8';
+        $('time').classList.add('long');
       }, touch);
       assert.equal(await page.innerText('#resumeHint'), touch ? '画面をタップして再開' : 'クリックで再開');
-      for (const [width, height] of [[320,480], [375,561], [390,644], [568,320], [768,1024], [1280,720]]) {
+      for (const [width, height] of [[320,480], [320,568], [375,561], [390,644], [568,320], [768,1024], [1280,720]]) {
         await page.setViewportSize({ width, height });
         const bad = await page.evaluate(touch => {
           const $ = id => document.getElementById(id);
@@ -28,6 +30,9 @@ for (const engine of [chromium, webkit]) {
             $('locale').value = lang;
             $('locale').dispatchEvent(new Event('change'));
             const dict = messages[lang], hint = $('resumeHint'), title = $('pauseStatus').firstElementChild;
+            $('bview').textContent = dict.view0;
+            $('bsound').textContent = dict.soundOn;
+            if ($('time').getBoundingClientRect().right > $('menu').getBoundingClientRect().left) return true;
             if (title.innerText !== dict.paused || hint.innerText !== (touch ? dict.resumeTouch : dict.resumePC)) return true;
             for (const falling of [true, false]) {
               $('hud').classList.toggle('fall', falling);

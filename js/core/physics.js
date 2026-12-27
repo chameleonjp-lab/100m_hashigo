@@ -28,6 +28,11 @@
   };
 
   const MODES = {
+    custom: {
+      name: '自分の条件', foot: [70 / 200, 70 / 240], soft: .93, fade: .15, tau: 90, sense: .75, assist: .70,
+      p: { mass: 60, grow: 2, push: 1, thin: 1 },
+      wind: .65, gust: .8, climb: { windStep: .04, gustStep: .11 }
+    },
     easy: { name: '練習',   foot: [0.90, 0.75], soft: 0.90, fade: 0.05, wind: 0.20, gust: 0.4, sense: 0.70 },
     std:  { name: '標準',   foot: [0.60, 0.50], soft: 0.87, fade: 0.08, wind: 0.25, gust: 0.5, sense: 0.45 },
     free: { name: '細い足', foot: [0.40, 0.34], soft: 0.85, fade: 0.10, wind: 0.25, gust: 0.6, sense: 0.25 },
@@ -96,7 +101,7 @@
   class LadderSim {
     constructor(modeKey = 'std', over = {}, seed = Date.now()) {
       const mode = this.mode = { ...MODES[modeKey], ...over };
-      const p = this.p = { ...BASE, ...(over.p || {}) };
+      const p = this.p = { ...BASE, ...MODES[modeKey]?.p, ...over.p };
       this.rand = rng(seed);
       if (mode.foot) [p.footX, p.footZ] = mode.foot;
       this.tune();
@@ -141,21 +146,37 @@
 
     gustAt(t) { let g = 0; for (const q of this.gusts) { const k = (t - q.t0) / q.d; if (k > 0 && k < 1) g += q.a * 0.5 * (1 - Math.cos(6.2832 * k)); } return g; }
 
+    // 100mごとに一段上がる。境目の手前20mで徐々に次の強さへ移る。
+    windLevel() {
+      const climbed = Math.max(0, this.p.L - BASE.L);
+      return Math.floor(climbed / 100) + Math.max(0, (climbed % 100 - 80) / 20);
+    }
+
     windStep(dt) {
       const m = this.mode, t = this.t, r = this.rand;
-      const step = t / 20, up = 0.1 * (Math.floor(step) + Math.min(1, (step % 1) * 10) - 1), mean = m.wind + (t < 20 ? 0 : up); // 20秒ごとに 0.1m/s ずつ、2秒かけて強くなる
+      const level = m.climb ? this.windLevel() : 0;
+      // ホームのデモなど、高さで調整しないモードは従来の時間変化を使う。
+      const step = t / 20;
+      const mean = m.wind + (m.climb ? level * m.climb.windStep :
+        0.1 * Math.max(0, Math.floor(step) + Math.min(1, (step % 1) * 10) - 1));
       this.mean = mean;
       this.turb += -this.turb * dt / 4 + 0.22 * mean * Math.sqrt(2 * dt / 4) * gauss(r);
       this.dirV += (-this.dirV * 0.5) * dt + 0.10 * Math.sqrt(dt) * gauss(r);
       this.dir += this.dirV * dt;
       if (t > this.nextGust) {
-        const d = 2.5 + r() * 3.5, a = m.gust * (0.55 + 0.6 * r()) * (m.ramp ? Math.min(1, 0.5 + 0.5 * t / m.ramp) : 1) * (m.swell ? 1 + Math.max(0, t - 20) / m.swell : 1); // ramp: 始めの突風は弱く、この秒数をかけて強くなる。swell: 20秒を過ぎると、この秒数ごとに突風が1倍分ずつ強くなる
+        const d = 2.5 + r() * 3.5;
+        // 開始40秒で半分から通常の強さへ。その後は発生時の高さで振幅を決め、途中では変えない。
+        const a = m.climb
+          ? (m.gust * Math.min(1, .5 + t / 80) + level * m.climb.gustStep) * (.85 + .3 * r())
+          : m.gust * (.55 + .6 * r());
         this.gusts.push({ t0: t + 0.6, d, a });
         this.gusts = this.gusts.filter(q => q.t0 + q.d > t);
         this.nextGust = t + d + 3 + r() * 7;
         this.dirV += (r() - 0.5) * 0.7;
       }
-      this.windNow = Math.max(0, mean + this.turb + this.gustAt(t));
+      // 突風と重なっても急に難しくならないよう、乱流の上振れを平均風速の45%までに抑える。
+      const turbulence = m.climb ? Math.min(this.turb, .45 * mean) : this.turb;
+      this.windNow = Math.max(0, mean + turbulence + this.gustAt(t));
     }
 
     // 経過した実時間だけ進める
