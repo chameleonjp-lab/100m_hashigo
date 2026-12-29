@@ -109,13 +109,13 @@ button{min-height:44px;cursor:pointer;border:0;border-radius:6px;padding:8px 16p
 .xpost:hover{background:#252525}
 #share:disabled,#options:disabled{opacity:.6;cursor:wait}
 #settings:not([open]),#qualityDialog:not([open]),#sharing:not([open]){display:none}
-#settings,#qualityDialog,#sharing{
+#vrSettings,#settings,#qualityDialog,#sharing{
   position:fixed;inset:0;margin:auto;z-index:1;width:min(456px,94vw);height:fit-content;
   max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;
   border:0;border-radius:14px;background:#201619;color:white;padding:12px 20px 20px;
   box-shadow:0 12px 64px #0008;font-size:15px;line-height:1.55
 }
-#settings::backdrop,#qualityDialog::backdrop,#sharing::backdrop{background:#080005b8}
+#vrSettings::backdrop,#settings::backdrop,#qualityDialog::backdrop,#sharing::backdrop{background:#080005b8}
 #settings header,#sharing header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 #settingsTitle,#shareTitle{font-size:21px;margin:0}
 #closeSettings,#closeShare{background:transparent;font-size:28px;padding:0;width:44px;margin-right:-10px}
@@ -269,4 +269,30 @@ body:has(#set:not([hidden])) #view{cursor:pointer}
 @media(max-height:430px){
   #settings[open]{padding:6px 14px 14px;gap:6px}
   #settings>button,#settings #prefs button{min-height:44px}
+}
+
+
+/* WebXR対応を確認できた端末だけに表示する。 */
+#vrPlay{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;
+  padding:10px 20px;color:#12283a;background:#fff;border:1px solid #fff;font-size:17px}
+#vrPlay svg{flex:none}
+#vrPlay:hover{background:#deedfa}
+#vrSettings[open]{background:#102334;padding:20px;overflow-wrap:anywhere}
+#vrTitle{margin:0;font-size:23px}
+#vrSettings p{color:#d9e9f6;margin:6px 0 18px}
+#vrSettings fieldset{margin:0;padding:0;border:0}
+#vrSettings legend{font-weight:700;font-size:17px;padding:0}
+#vrSettings label{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 14px;margin-top:8px;
+  cursor:pointer;border-radius:8px;background:#ffffff12;border:1px solid transparent}
+#vrSettings input{flex:none;width:19px;height:19px;margin:0;accent-color:var(--or)}
+#vrSettings label:has(:checked){border-color:#ffbb62;background:#ffad5217;color:#ffda9d;font-weight:700}
+#vrSettings .row{display:grid;grid-template-columns:1fr 1.3fr;margin-top:20px}
+#vrSettings button{min-height:50px;font-size:16px;padding:10px}
+#vrCancel{background:#ffffff1f}
+#vrSettings button:disabled{opacity:.6}
+#vrSettings #vrStatus{color:#ffd69a;margin:12px 0 0}
+#vrStatus:empty{display:none}
+@media(max-width:620px){
+  #title .row:has(#vrPlay:not([hidden])){flex-wrap:wrap}
+  #vrPlay{font-size:16px;padding:10px 14px}
 }
