@@ -103,8 +103,7 @@ test('WebXR 両眼描画、コントローラー、落下3種類と終了後の�
   for (let i=0; i<6 && await page.isDisabled('#start'); i++) await page.evaluate(() => flatFrame());
   console.log('home');
   await page.click('#vrPlay');
-  assert.ok(await page.isChecked('[value=soft]'));
-  await page.check('[value=full]');
+  assert.ok(await page.isChecked('[value=full]'));
   await page.evaluate(() => { window.rejectVR = true; });
   await page.click('#vrEnter');
   await page.waitForFunction(() => document.getElementById('vrStatus').textContent);
@@ -123,6 +122,7 @@ test('WebXR 両眼描画、コントローラー、落下3種類と終了後の�
     return value;
   };
   assert.equal(await run(() => { trigger(); return tick(); }), 'play');
+  assert.equal(await run(() => JSON.parse(localStorage.getItem('ladder50.vrFall'))), 'full');
   console.log('started');
   const stereo = await run(() => {
     const ren = __game.ren, gl = ren.getContext();

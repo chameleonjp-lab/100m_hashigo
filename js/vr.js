@@ -3,6 +3,7 @@ function setupVR(game, mem) {
   const $ = id => document.getElementById(id);
   const play = $('vrPlay'), dialog = $('vrSettings'), enter = $('vrEnter'), cancel = $('vrCancel');
   const options = [...dialog.querySelectorAll('input')];
+  const defaultFall = options.find(o => o.defaultChecked);
   const xr = navigator.xr;
   let busy = false, probe = 0;
   async function detect() {
@@ -21,8 +22,8 @@ function setupVR(game, mem) {
   }
   play.onclick = () => {
     if (busy || play.hidden || game.state !== 'title') return;
-    const saved = mem.get('vrFall', 'soft');
-    const selected = options.find(o => o.value === saved) || options[1];
+    const saved = mem.get('vrFall', defaultFall.value);
+    const selected = options.find(o => o.value === saved) || defaultFall;
     selected.checked = true;
     $('vrStatus').textContent = '';
     dialog.showModal();
@@ -38,7 +39,7 @@ function setupVR(game, mem) {
     if (busy || !dialog.open || play.hidden || game.state !== 'title') return;
     const renderer = game.renderer, manager = renderer.xr;
     const shadows = renderer.shadowMap.enabled;
-    const fall = options.find(o => o.checked)?.value || 'soft';
+    const fall = (options.find(o => o.checked) || defaultFall).value;
     let session, view, failed = false, closed = false;
     function leave() {
       if (closed) return;

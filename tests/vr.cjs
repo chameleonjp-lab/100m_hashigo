@@ -18,7 +18,7 @@ for (const engine of [chromium, webkit]) {
     await page.evaluate(() => {
       Home.ready();
       const sim = { renderer:{ xr:{}, shadowMap:{}, setAnimationLoop(){} }, state:'title', sound(){}, restore(){} };
-      const mem = {get:()=> 'invalid'};
+      const mem = {get: (key, fallback) => window.savedFall ?? fallback};
       const api = value => Object.defineProperty(navigator,'xr',{value,configurable:true});
       api(undefined);
       setupVR(sim,mem);
@@ -44,9 +44,16 @@ for (const engine of [chromium, webkit]) {
     });
     assert.ok(await page.isHidden('#vrPlay'));
     await page.evaluate(() => change(true));
-    await page.click('#vrPlay');
-    assert.ok(await page.isChecked('#vrSettings [value=soft]'));
-    await page.click('#vrCancel');
+    for (const [saved, expected] of [[null,'full'], ['soft','soft'], ['skip','skip'], ['full','full'], ['invalid','full']]) {
+      await page.evaluate(value => { window.savedFall = value; }, saved);
+      await page.click('#vrPlay');
+      assert.equal(await page.inputValue('#vrSettings :checked'), expected);
+      await page.check('#vrSettings [value=soft]');
+      await page.click('#vrCancel');
+      await page.click('#vrPlay');
+      assert.equal(await page.inputValue('#vrSettings :checked'), expected);
+      await page.click('#vrCancel');
+    }
     for (const [width,height] of [[320,480],[568,320],[1080,660]]) {
       await page.setViewportSize({width,height});
       const bad = await page.evaluate(() => {
