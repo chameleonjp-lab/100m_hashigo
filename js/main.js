@@ -10,7 +10,7 @@
   function demo() { return new LadderSim('easy', { wind: .25, gust: .3, p: { grow: 0 } }, 4); }
 
   // ---- 描画 ----
-  let ren, world, rig, react, fail = '';
+  let ren, world, rig, react, vr, fail = '';
   function renderer(canvas) {
     return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   }
@@ -30,7 +30,7 @@
   let ratio = 1, scale = 1;
   const camN = fail ? null : new THREE.PerspectiveCamera(70, 1, .025, 1500), camF = fail ? null : new THREE.PerspectiveCamera(70, 1, 1.2, 40000), camI = fail ? null : new THREE.PerspectiveCamera(27, 1, .1, 200);
   function size() {
-    if (!ren || !innerWidth || !innerHeight) return;
+    if (vr?.busy || !ren || !innerWidth || !innerHeight) return;
     // 高密度タブレット・大画面で複数の描画先がメモリを使い切るのを防ぐ。
     const w = innerWidth, h = innerHeight;
     ratio = scale * Math.min(devicePixelRatio || 1, lite ? 1.5 : 2, Math.sqrt((lite ? 1500000 : 2600000) / (w * h)));
@@ -166,11 +166,11 @@
     lastTouch = false;
     const r = Math.min(innerWidth, innerHeight) * .40; let x = (e.clientX - innerWidth / 2) / r, y = (e.clientY - innerHeight / 2) / r; const d = Math.hypot(x, y), k = d < .05 ? 0 : 2 * Math.min(1, (d - .05) / .95) / d; mouse.x = x * k; mouse.y = y * k; });
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { lookEnd(e, n === 'pointercancel'); touch.delete(e.pointerId); });
-  addEventListener('keydown', e => { if ($('qualityDialog').hasAttribute('open') || state === 'title' || state === 'over' || (e.target instanceof HTMLButtonElement && /^(Space|Enter)$/.test(e.code))) return; const k = e.code; if (/^(Key[WASD]|Arrow|Space)/.test(k)) e.preventDefault(); if (e.repeat) return; if (falls() && (k === 'Space' || k === 'Enter')) { e.preventDefault(); if (performance.now() - lk.since > 450) skip(); return; } keys.add(k); if (k === 'KeyV') nextView(); if (falls() && /^Digit[1-4]$/.test(k)) { fv = +k[5] - 1; viewName(); } if (k === 'KeyP' || k === 'Escape') pause(state === 'play'); });
+  addEventListener('keydown', e => { if (vr?.busy || $('qualityDialog').hasAttribute('open') || state === 'title' || state === 'over' || (e.target instanceof HTMLButtonElement && /^(Space|Enter)$/.test(e.code))) return; const k = e.code; if (/^(Key[WASD]|Arrow|Space)/.test(k)) e.preventDefault(); if (e.repeat) return; if (falls() && (k === 'Space' || k === 'Enter')) { e.preventDefault(); if (performance.now() - lk.since > 450) skip(); return; } keys.add(k); if (k === 'KeyV') nextView(); if (falls() && /^Digit[1-4]$/.test(k)) { fv = +k[5] - 1; viewName(); } if (k === 'KeyP' || k === 'Escape') pause(state === 'play'); });
   addEventListener('keyup', e => keys.delete(e.code));
   const dropAll = () => { keys.clear(); touch.clear(); mouse.x = mouse.y = 0; lk.id = null; resumeTap = null; };
   addEventListener('blur', dropAll);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(true); });
+  document.addEventListener('visibilitychange', () => { if (!vr?.busy && document.hidden && state === 'play') pause(true); });
   // 落ちている間: スワイプ(ドラッグ)した向きを見回す。動かさずに離したら、結果までとばす
   const lk = { id: null, x: 0, y: 0, x0: 0, y0: 0, t0: 0, tap: false, yaw: 0, pitch: 0, sy: 0, sp: 0, since: 0 };
   const falls = () => state === 'play' && sim.phase !== 'hold';
@@ -208,7 +208,7 @@
   $('bview').onclick = nextView;
 
   // ---- 音 (すべてその場で合成) ----
-  let ac, bus, snd, noiseB, windG, windF, rushF, rushG, soundOn = mem.get('sound', true), nextBeat = 0, lastBend = 0, creakAt = 0;
+  let ac, bus, snd, noiseB, windPan, creakPan, windG, windF, rushF, rushG, soundOn = mem.get('sound', true), nextBeat = 0, lastBend = 0, creakAt = 0;
   function sound() {
     if (ac) { ac.resume(); return; }
     try {
@@ -220,7 +220,7 @@
   // 低いうなりではなく、土や草のざらっとした音
   const thud = (f, len, vol, q = .8, delay = 0) => { if (!ac || !soundOn) return; const t = ac.currentTime + delay, s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseB; b.type = 'lowpass'; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(Math.max(40, f * .25), t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0004, t + len); s.connect(b).connect(g).connect(bus); s.start(t, Math.random() * 2); s.stop(t + len + .02); };
   const knock = v => { const k = Math.min(1, v / 3); thud(2600, .10, .55 * k); thud(700, .12, .35 * k); }; // カツラが地面に当たる、軽い音
-  const blip = (f0, f1, len, vol, type = 'sine', q) => { if (!ac || !soundOn) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0004, t + len); if (q) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = q; b.Q.value = 9; o.connect(b).connect(g); } else o.connect(g); g.connect(bus); o.start(); o.stop(t + len + .02); };
+  const blip = (f0, f1, len, vol, type = 'sine', q, out = bus) => { if (!ac || !soundOn) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0004, t + len); if (q) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = q; b.Q.value = 9; o.connect(b).connect(g); } else o.connect(g); g.connect(out); o.start(); o.stop(t + len + .02); };
   let pantAt = 0, groanAt = 0, muffled = false, scared = false, gaspAt = -9; const spinY = () => spin.on ? spin.y : 0;
   function soundTick(t, danger) {
     if (!ac) return; const on = soundOn && state !== 'pause' ? 1 : 0, W = sim.windNow, f = sim.phase === 'hold' ? 0 : (sim.speed() / 28) ** 2;
@@ -231,7 +231,7 @@
     if (state === 'play' && (sim.phase === 'topple' || sim.phase === 'drop') && t > nextBeat) { nextBeat = t + .40; blip(66, 40, .15, .6); setTimeout(() => blip(54, 36, .14, .4), 120); }
     if (state !== 'play') return;
     if (danger > .45 && t > nextBeat) { nextBeat = t + clamp(1.0 - danger * .4, .42, 1); blip(62, 40, .16, .5); setTimeout(() => blip(52, 36, .16, .32), 150); }
-    const s = sim.u[0][1] + sim.u[1][1] * .7; if (Math.abs(s - lastBend) > .010 && t > creakAt) { lastBend = s; creakAt = t + .5 + Math.random(); const q = 300 + Math.random() * 500; blip(70 + Math.random() * 50, 50 + Math.random() * 60, .3, .22, 'sawtooth', q); }
+    const s = sim.u[0][1] + sim.u[1][1] * .7; if (Math.abs(s - lastBend) > .010 && t > creakAt) { lastBend = s; creakAt = t + .5 + Math.random(); const q = 300 + Math.random() * 500; blip(70 + Math.random() * 50, 50 + Math.random() * 60, .3, .22, 'sawtooth', q, vr?.busy ? creakPan : bus); }
   }
   const showSound = () => { $('homeSound').textContent = $('bsound').textContent = tr(soundOn ? 'soundOn' : 'soundOff'); };
   $('homeSound').onclick = $('bsound').onclick = () => {
@@ -324,10 +324,14 @@
     const score = now.h.toFixed(1);
     $('oh').children[1].textContent = score; $('os').children[1].textContent = now.t.toFixed(1); $('oh').classList.toggle('long', Number(score) >= 1000);
     $('ob').textContent = old ? `${tr(rec ? 'previous' : 'best')} ${old.h.toFixed(1)}m　${old.t.toFixed(1)}${tr('second')}` : '';
+    if (!vr?.busy) showStage();
+    if (soundOn && snd) stopFanfare = snd.fanfare(Number(score));
+  }
+  // 共有画像は通常の描画先に戻ってから作る。記録更新とファンファーレは繰り返さない。
+  function showStage() {
     stage ||= Stage.build(world.env, rig.man, lite); rig.man.body3 && rig.man.body3.bald(false); stage.enter();
     ResultShare.prepare((w, h) => stage.draw(ren, 0, calm, w, h));
     stage.draw(ren, 0, calm); $('black').style.transition = 'opacity 1.1s'; $('black').style.opacity = 0; $('again').focus({ preventScroll: true });
-    if (soundOn && snd) stopFanfare = snd.fanfare(Number(score));
   }
   function offStage() {
     stopFanfare?.();
@@ -339,7 +343,8 @@
   $('start').onclick = () => { if (state === 'title') start('custom'); };
   $('again').onclick = () => { if (state === 'over') start(mode); };
   // 中断したプレイは finish を通さず、最高記録を変更しない。
-  $('quit').onclick = $('back').onclick = () => {
+  $('quit').onclick = $('back').onclick = home;
+  function home() {
     offStage();
     dropAll();
     sticks();
@@ -351,7 +356,7 @@
     $('black').style.opacity = $('dark').style.opacity = $('say').style.opacity = 0;
     $('title').hidden = false;
     $('start').focus({ preventScroll: true });
-  };
+  }
 
   // ---- 重心の円盤 ----
   const g = $('disc').getContext('2d');
@@ -433,15 +438,116 @@
     (H[kd] || H.turf)(); if (kd !== 'water' && snd && soundOn) snd.grunt();
   }
   const pxu = () => innerHeight * ratio / 2 / Math.tan(camF.fov / 114.6); // 1m先の1mが、画面で何画素になるか
+  function updateWorld(T, dt, drop) {
+    const B = sim.body;
+    world.update(T, dt,
+      (s, y, o) => o.set(s * rig.HALF + rig.bend(0, y), y, rig.bend(1, y)).applyQuaternion(rot).add(bo),
+      drop ? tmp.set(B.x, Math.max(0, B.y - .9), B.z) :
+        tmp.set(eye.x, eye.y - .7, eye.z + .1).applyQuaternion(rot).add(bo), L);
+  }
+
+  // 体と同じ場所から見下ろす。画面の自動回転、揺れ、ズーム、平面用の後処理は使わない。
+  const fallOrigin = new THREE.Vector3();
+  function vrScene(xr, dt, falling, drop, danger) {
+    if (ac && soundOn) {
+      if (!windPan) {
+        windPan = ac.createStereoPanner();
+        creakPan = ac.createStereoPanner();
+        windG.disconnect(bus);
+        windG.connect(windPan).connect(bus);
+        creakPan.connect(bus);
+      }
+      const right = xr.right;
+      const wind = Math.cos(sim.dir) * right.x + Math.sin(sim.dir) * right.z;
+      windPan.pan.setTargetAtTime(-wind * .65, ac.currentTime, .055);
+      creakPan.pan.setTargetAtTime(-right.z * .78, ac.currentTime, .055);
+    }
+    if (rig.all.parent !== rig.scene) rig.scene.add(rig.all);
+    if (drop) {
+      // 落下中も視線と体の上下を保つ。地面を向くかどうかはプレイヤーに任せる。
+      rig.man.group.quaternion.identity();
+      rig.man.group.position.set(0, 0, 0);
+      real3.copy(eye);
+    } else real3.copy(eye).applyQuaternion(rot).add(bo);
+    if (!falling) fallOrigin.copy(real3);
+    else if (xr.mode === 'soft') {
+      tmp.subVectors(real3, fallOrigin).clampLength(0, .75);
+      real3.copy(fallOrigin).addScaledVector(tmp, .35);
+    }
+    world.treesEye(real3);
+    if (falling && real3.y < 90 && clock > landT) {
+      landT = clock + .25;
+      const [x, z] = sim.landing();
+      world.treesNear(x, z);
+      world.place(x, z, real3.y);
+    }
+    if (falling) world.work(2);
+    world.patchShow(falling && real3.y < 24, rig.all);
+    updateWorld(clock, dt, drop);
+    ballAt = sim.ball;
+    const ball = ballN();
+    rig.setBall(!falling, ball.x * BALLK, ball.z * BALLK, .5);
+    if (!falling) disc(danger);
+    soundTick(clock, danger);
+    return real3;
+  }
+
+  function enableVR() {
+    vr = setupVR({
+      get renderer() { return ren; }, get state() { return state; }, get sim() { return sim; },
+      get world() { return world; }, get rig() { return rig; },
+      start, home, sound,
+      pause(on) {
+        pause(on);
+        if (on) soundTick(clock, 0);
+      },
+      step: (now, dt, pad, mode, skip, right) => frame(now, {dt, pad, mode, skip, right}),
+      restore() {
+        if (windPan) {
+          windG.disconnect(windPan);
+          windPan.disconnect();
+          creakPan.disconnect();
+          windPan = creakPan = null;
+          windG.connect(bus);
+        }
+        last = performance.now();
+        size();
+        if (state === 'over') showStage();
+        else if (state !== 'title') home();
+      },
+    }, mem);
+  }
+
   let firstHome = true;
-  function frame(now) {
+  function frame(now, xr) {
     if (Home.failed) return;
-    requestAnimationFrame(frame);
-    if (switching) return;
-    const real = Math.min(.1, (now - last) / 1000 || 0); last = now;
+    if (!xr) {
+      requestAnimationFrame(frame);
+      if (vr?.busy || switching) return;
+    }
+    const real = xr ? xr.dt : Math.min(.1, (now - last) / 1000 || 0); last = now;
     if (newScale) { scale = newScale; newScale = 0; size(); } // 描いた後に大きさを変えると、1コマだけ画面が消えるため、描く前に変える
     const dt = state === 'pause' ? 0 : real; clock += dt; step = dt;
-    if (dt && state !== 'over') { if (state === 'play') readInput(); else { const c = sim.com(), l = .3; sim.input.x = clamp(-(1.8 * c.x + 1.8 * c.vx / l) / sim.safeX, -1, 1); sim.input.z = clamp(-(1.8 * c.z + 1.8 * c.vz / l) / sim.safeZ, -1, 1); } sim.advance(dt); }
+    if (dt && state !== 'over') {
+      if (xr) {
+        const k = 1 - Math.exp(-42 * dt);
+        sim.input.x += (xr.pad.x - sim.input.x) * k;
+        sim.input.z += (xr.pad.z - sim.input.z) * k;
+      } else if (state === 'play') readInput();
+      else {
+        const c = sim.com(), l = .3;
+        sim.input.x = clamp(-(1.8 * c.x + 1.8 * c.vx / l) / sim.safeX, -1, 1);
+        sim.input.z = clamp(-(1.8 * c.z + 1.8 * c.vz / l) / sim.safeZ, -1, 1);
+      }
+      sim.advance(dt);
+    }
+    if (xr && sim.phase !== 'hold' && (xr.skip || xr.mode === 'skip' ||
+        sim.phase === 'down' || (xr.mode === 'soft' && sim.fallT >= 1))) {
+      if (sim.phase === 'down' && xr.mode === 'full') thud(260, .38, .85);
+      finish();
+      soundTick(clock, 0);
+      return null;
+    }
     if (state === 'over' && stage) { soundTick(clock, 0); stage.draw(ren, dt, calm); return; }
     if (state === 'play' && sim.phase !== 'hold') { if (!lk.since) { lk.since = performance.now(); touch.clear(); } const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; lookBy((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 2.2 * dt, (k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp')) * 1.8 * dt); lk.sy += (lk.yaw - lk.sy) * Math.min(1, dt * 16); lk.sp += (lk.pitch - lk.sp) * Math.min(1, dt * 16); } else if (lk.since) Object.assign(lk, { id: null, yaw: 0, pitch: 0, sy: 0, sp: 0, since: 0 });
     const T = clock, q = sim.top(), b = sim.b, ph = sim.phase, danger = sim.danger(), falling = ph !== 'hold', wind = sim.windNow;
@@ -454,14 +560,15 @@
     if (falling !== (wasPhase !== 'hold')) viewName(); if (ph === 'topple' && wasPhase !== 'topple') { blip(160, 40, .5, .6, 'sawtooth', 300); say(tr('tipping'), 1.5); } if (ph === 'drop' && wasPhase !== 'drop') { if (lite) say(tr('slipped'), 1.5); } wasPhase = ph;
     L = sim.p.L; if (state === 'play' && !falling && Math.floor(L) > metre) { blip(190, 120, .07, .25, 'square', 700); blip(75, 60, .14, .3); } metre = Math.floor(L);
     // 目の位置: 体の重心の半分ほど頭も動く。呼吸でわずかに上下する
-    const br = calm ? 0 : Math.sin(T * 1.7) * .004;
+    const br = calm || xr ? 0 : Math.sin(T * 1.7) * .004;
     rig.stance(sim, eye, br, dt);
     const drop = !!sim.body, B = sim.body; if (drop) eye.set(B.x, B.y + .80, B.z - .06); if (!falling) { gaze = 0; landT = 0; rodHit = false; crash.on = crash.aim = false; spin.on = join.on = false; treeWas = 0; placed.on = false; hf.set(0, 0, -1); }
     out += ((view === 3 && !falling || (state === 'title') ? 1 : 0) - out) * 1; const ext = out > .5;
     rig.all.quaternion.identity(); rig.all.position.set(0, 0, 0); bo.set(0, 0, 0); rot.identity();
     if (state === 'play' && ph === 'hold') { if (sim.lift >= 1 && T > liftT) { say(tr('lift'), 1.2); blip(95, 60, .16, .35, 'square', 420); liftT = T + 4; } else if (sim.lift >= 1) liftT = Math.max(liftT, T + 1.5); }
-    const far = falling && !ext && fv > 0; rig.afloat = crash.on && crash.kind === 'water' ? crash.t : -1; rig.update(sim, eye, T, dt, ext || far, drop);
+    const far = !xr && falling && !ext && fv > 0; rig.afloat = crash.on && crash.kind === 'water' ? crash.t : -1; rig.update(sim, eye, T, dt, ext || far, drop);
     if (sim.rod) { const f = sim.rod; ax.set(f.dz, 0, -f.dx); rot.setFromAxisAngle(ax, f.th - f.th0 + (ph === 'down' ? 0 : f.w * sim.acc)); bo.set(f.dx * f.s, f.y, f.dz * f.s); rig.all.quaternion.copy(rot); rig.all.position.copy(bo); if (!drop) rig.shift(rot, bo); if (f.down && !rodHit) { rodHit = true; blip(120, 45, .5, .8, 'sawtooth', 220); blip(60, 30, .4, .8); thud(900, .7, 1.1); if (ph === 'down' && crash.on) { crash.jolt = crash.kind === 'water' ? .3 : 1; const c = crash.x * f.dx + crash.z * f.dz, x = f.dx * c, z = f.dz * c; if (Math.hypot(x - crash.x, z - crash.z) < 14) react.spray(x, z, .55, .35, world.surf(x, z).k); } } }
+    if (xr) return vrScene(xr, dt, falling, drop, danger);
     if (falling && ph !== 'down' && T > landT) { landT = T + .12; land = sim.landing(); world.treesNear(land[0], land[1]); if (bodyY < (drop ? 80 : 45)) { const m = Math.hypot(land[0] - placed.x, land[1] - placed.z); if (bodyY > 28 || m > 5 || !placed.on) { world.place(land[0], land[1], bodyY); if (m > 1.2 || !placed.on) Object.assign(placed, { x: land[0], z: land[1], on: true }); } } }
     // 地面の準備を先に済ませ、同じ素材での二重の事前描画を避ける。
     if (!firstHome && world.hi && !falling && !warmed) {
@@ -545,7 +652,7 @@
     if (far) outside(T, dt, drop, ph); else seatAt.on = false;
     camN.updateMatrixWorld(); camF.position.copy(camN.position); camF.quaternion.copy(camN.quaternion); { const h = crash.on ? camF.position.y : Math.max(.1, camF.position.y), nr = far ? .12 : crash.on ? .02 : clamp(h * .12, .02, drop ? .15 : 1.2); if (Math.abs(camN.near - (far ? .1 : .025)) > .001) { camN.near = far ? .1 : .025; camN.updateProjectionMatrix(); } camF.position.y = h; if (Math.abs(camF.near - nr) > .002) camF.near = nr; camF.updateProjectionMatrix(); } camF.updateMatrixWorld(); world.patchShow(falling && (bodyY < 24 || ph === 'down'), rig.all); if (dt) react.step(Math.min(.05, dt), [Math.cos(sim.dir) * wind * .3, Math.sin(sim.dir) * wind * .3]); if (dt) world.splash.step(dt, T, pxu(), crash.on ? tmp.set(0, -.10, -.14).applyQuaternion(camN.quaternion).add(camN.position) : null); if (!falling) { world.calmDown(rig.all); react.clear(); }
     { const home = drop || crash.on && crash.kind === 'water' ? world.scene : rig.scene; if (rig.all.parent !== home) home.add(rig.all); if (drop && crash.on && crash.kind === 'water') world.scene.add(rig.man.group); } // 水に落ちたら、体も水の側に置く。水面に隠れ、水の色がかかる // 落ちる間は、はしごも景色と一緒にぶれさせる
-    world.update(T, dt, (s, y, o) => o.set(s * rig.HALF + rig.bend(0, y), y, rig.bend(1, y)).applyQuaternion(rot).add(bo), drop ? tmp.set(B.x, Math.max(0, B.y - .9), B.z) : tmp.set(eye.x, eye.y - .7, eye.z + .1).applyQuaternion(rot).add(bo), L);
+    updateWorld(T, dt, drop);
     if (rig.man.body3) world.bodyShadow(ren, rig.man.body3, rig.man.group, drop ? tmp.set(eye.x, eye.y - .72, eye.z + .1).applyQuaternion(rig.man.group.quaternion).add(rig.man.group.position) : tmp.set(eye.x, eye.y - .72, eye.z + .1).applyQuaternion(rot).add(bo), falling);
     ballAt = sim.ball;
     const nb = ballN(); rig.setBall(!falling && state !== 'title', nb.x * BALLK, nb.z * BALLK, view < 3 ? clamp(-(look.p + trk.p), 0, 1.45) : .35);
@@ -592,7 +699,7 @@
       firstHome = false;
       $('poster').remove();
       Home.progress('warm', 95);
-    } else if ($('start').disabled && !cold) Home.ready();
+    } else if ($('start').disabled && !cold) { Home.ready(); enableVR(); }
     // 重いときは解像度を下げる
     if (!phoneFall && state === 'play' && real > 0) { slow = slow * .97 + real * .03; seen2 += real; // 電池を節約する設定では1秒30コマに抑えられる。それは重いのではないので、下げない。下げても速くならなければ、そこでやめる
       if (slow > .039 && ratio > .75 && cuts < 3 && seen2 > 2.5 && sim.t > 2 && (sim.phase === 'hold' || sim.phase === 'topple' && sim.fallT < 9)) { if (gp && !gp.light) { gp.cut(); slow = .03; seen2 = 0; } /* パソコンは、まず重なりのかげの計算をやめる */ else if (cuts && slow > before * .92) cuts = 9; else { if (world.hi && falling) world.hi.slim(); before = slow; newScale = scale * .82; cuts++; seen2 = 0; } } }

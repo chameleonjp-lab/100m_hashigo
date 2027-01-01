@@ -88,9 +88,32 @@
       </svg>
       <span data-text="settings">設定</span>
     </button>
+    <button id="vrPlay" aria-haspopup="dialog" aria-controls="vrSettings" hidden>
+      <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M5 4h14q3 0 3 3v6q0 3-3 3h-3l-2.5-3h-3L8 16H5q-3 0-3-3V7q0-3 3-3Z"/>
+        <circle cx="7" cy="9.5" r="1.7"/><circle cx="17" cy="9.5" r="1.7"/>
+      </svg>
+      <span data-text="vrPlay">VRで遊ぶ</span>
+    </button>
     <button class="go" id="retry" data-text="retry" hidden>再読み込み</button>
   </div>
 </main>
+
+<dialog id="vrSettings" aria-labelledby="vrTitle">
+  <h2 id="vrTitle" data-text="vrPlay">VRで遊ぶ</h2>
+  <p data-text="vrHint"></p>
+  <fieldset>
+    <legend data-text="vrFall">落下演出</legend>
+    <label><input type="radio" name="vrFall" value="full" checked><span data-text="vrFull"></span></label>
+    <label><input type="radio" name="vrFall" value="soft"><span data-text="vrSoft"></span></label>
+    <label><input type="radio" name="vrFall" value="skip"><span data-text="vrSkip"></span></label>
+  </fieldset>
+  <p id="vrStatus" role="status"></p>
+  <div class="row">
+    <button id="vrCancel" data-text="cancel">キャンセル</button>
+    <button class="go" id="vrEnter" data-text="vrEnter">VRに入る</button>
+  </div>
+</dialog>
 
 <dialog id="settings" aria-labelledby="settingsTitle">
   <header><h2 data-text="settings" id="settingsTitle">設定</h2><button id="closeSettings" data-label="close" aria-label="閉じる">×</button></header>
@@ -175,6 +198,7 @@
 <script defer src="js/scene/stage.js"></script>
 <script defer src="js/share.js"></script>
 <script defer src="js/quality.js"></script>
+<script defer src="js/vr.js"></script>
 <script defer src="js/main.js"></script>
 </body>
 </html>
